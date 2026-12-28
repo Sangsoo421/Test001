@@ -1,0 +1,250 @@
+"""관리자모드: PIN 입력, 기본 설정, 일정 편집, 일괄 생성, 정산.
+
+권한은 core/service.py에서 다시 검사한다. 여기서는 화면을 보여줄지만 정한다.
+"""
+
+import logging
+import re
+from collections.abc import Callable
+from datetime import date
+
+import streamlit as st
+from sqlalchemy.exc import SQLAlchemyError
+
+from core import auth, payroll, service
+from core.clock import today_kst
+from core.payroll import COMPLETED, OFF, PAID, Payment, Settings, TimeRange, WorkDay
+from core.service import RuleError
+from ui.text import WEEKDAYS, day_text, minutes_text, period_text, range_text, won
+
+
+def is_admin() -> bool:
+    return st.session_state.get("is_admin") is True
+
+
+# ── 알림과 저장 공통 ────────────────────────────────────────────────────
+
+def show_flash() -> None:
+    message = st.session_state.pop("flash", None)
+    if message:
+        st.toast(message, icon="✅")
+
+
+def _submit(action: Callable[[], object], success: str) -> None:
+    """저장하고 화면을 새로 그린다. 실패하면 그 자리에 이유를 보여준다."""
+    try:
+        action()
+    except RuleError as error:
+        st.error(str(error))
+        return
+    except SQLAlchemyError:
+        logging.getLogger("care").exception("저장 오류")
+        st.error("저장하지 못했어요. 잠시 후 다시 시도해 주세요.")
+        return
+    st.session_state.flash = success
+    st.rerun()
+
+
+@st.dialog("확인해 주세요")
+def _confirm(message: str, button: str, action: Callable[[], object], success: str) -> None:
+    st.write(message)
+    if st.button(button, type="primary", width="stretch", key="confirm_yes"):
+        _submit(action, success)
+
+
+# ── 진입과 종료 ─────────────────────────────────────────────────────────
+
+def open_pin_dialog() -> None:
+    if not is_admin():
+        _pin_dialog()
+
+
+@st.dialog("관리자 인증")
+def _pin_dialog() -> None:
+    with st.form("pin_form", border=False):
+        pin = st.text_input("PIN 6자리", type="password", max_chars=6, autocomplete="off", key="pin")
+        submitted = st.form_submit_button("확인", type="primary", width="stretch")
+    if not submitted:
+        return
+    if not re.fullmatch(r"[0-9]{6}", pin):
+        st.error("숫자 6자리를 입력해 주세요.")
+        return
+    try:
+        result = auth.check_secret(auth.ADMIN, pin)
+    except SQLAlchemyError:
+        logging.getLogger("care").exception("PIN 확인 오류")
+        st.error("확인하지 못했어요. 잠시 후 다시 시도해 주세요.")
+        return
+    if not result.ok:
+        st.error(result.message)
+        return
+    st.session_state.is_admin = True
+    st.session_state.flash = "관리자모드를 시작했어요."
+    st.rerun()
+
+
+def _exit_admin() -> None:
+    st.session_state.is_admin = False
+
+
+def admin_bar() -> None:
+    if not is_admin():
+        return
+    with st.container(horizontal=True, vertical_alignment="center", border=True, key="admin_bar"):
+        st.write("**관리자모드**")
+        if st.button("기본 설정", key="open_settings"):
+            _settings_dialog()
+        st.button("종료", key="exit_admin", on_click=_exit_admin)
+
+
+# ── 입력 도구 ───────────────────────────────────────────────────────────
+
+def _time_range(label: str, value: TimeRange, key: str) -> TimeRange:
+    left, right = st.columns(2, wrap=False)
+    start = left.time_input(f"{label} 시작", value[0], step=60, key=f"{key}_start")
+    end = right.time_input(f"{label} 종료", value[1], step=60, key=f"{key}_end")
+    return start, end
+
+
+# ── 기본 설정 ───────────────────────────────────────────────────────────
+
+@st.dialog("기본 설정")
+def _settings_dialog() -> None:
+    today = today_kst()
+    versions = service.get_settings()
+    now = service.settings_for(today, versions)
+    for later in versions:
+        if later.effective_from > today:
+            st.info(f"{later.effective_from:%Y-%m-%d}부터 시급 {won(later.hourly_wage)}, "
+                    f"오전 {range_text(later.am)}, 오후 {range_text(later.pm)}으로 예약되어 있어요. "
+                    "그보다 이른 날짜부터 새로 저장하면 이 예약은 없어져요.")
+    with st.form("settings_form", border=False):
+        wage = st.number_input("시급 (원)", 1, service.WAGE_MAX, now.hourly_wage, step=10, key="set_wage")
+        am = _time_range("오전", now.am, "set_am")
+        pm = _time_range("오후", now.pm, "set_pm")
+        weekdays = st.pills("기본 근무요일", range(1, 8), selection_mode="multi", default=now.work_weekdays,
+                            format_func=lambda n: WEEKDAYS[n - 1], key="set_weekdays")
+        holidays_off = st.checkbox("공휴일은 기본 휴무", now.holidays_off, key="set_holidays_off")
+        start = st.date_input("적용 시작일", today, format="YYYY-MM-DD", key="set_from")
+        st.caption("시작일 이후의 예정 일정에 새 시급과 시간이 적용돼요. 완료되거나 지급된 근무는 바뀌지 않아요.")
+        submitted = st.form_submit_button("저장", type="primary", width="stretch")
+    if submitted:
+        new = Settings(start, int(wage), am, pm, tuple(sorted(weekdays)), holidays_off)
+        _submit(lambda: service.save_settings(new, is_admin=is_admin()), "기본 설정을 저장했어요.")
+
+
+# ── 날짜별 편집 ─────────────────────────────────────────────────────────
+
+def day_editor(day: date, record: WorkDay | None, state: str, settings: Settings, memo: str) -> None:
+    st.divider()
+    if state == PAID:
+        st.info("정산된 근무예요. 고치려면 아래 주별 정산에서 지급을 먼저 취소해 주세요.")
+    else:
+        _schedule_editor(day, record, settings)
+    _memo_editor(day, memo)
+
+
+def _schedule_editor(day: date, record: WorkDay | None, settings: Settings) -> None:
+    working = record is not None and record.status != OFF
+    completed = working and record.status == COMPLETED
+    # 저장된 내용이 바뀌면 key도 바뀌어 입력창이 최신 값으로 다시 채워진다.
+    key = f"edit_{day}_{record.status}_{range_text(record.am)}_{range_text(record.pm)}" if record else f"edit_{day}"
+
+    with st.form(f"{key}_form", border=False):
+        use_am = st.checkbox("오전 근무", record.am is not None if working else True, key=f"{key}_use_am")
+        am = _time_range("오전", (record.am if working else None) or settings.am, f"{key}_am")
+        use_pm = st.checkbox("오후 근무", record.pm is not None if working else True, key=f"{key}_use_pm")
+        pm = _time_range("오후", (record.pm if working else None) or settings.pm, f"{key}_pm")
+        save_label = "수정 저장" if working else "일정 추가"
+        save = st.form_submit_button(save_label, width="stretch", key=f"{key}_save")
+        complete = False
+        if not completed and day <= today_kst():
+            st.caption("실제 근무한 시간으로 고친 뒤 완료를 눌러 주세요.")
+            complete = st.form_submit_button("근무 완료", type="primary", width="stretch", key=f"{key}_complete")
+
+    ranges = (am if use_am else None, pm if use_pm else None)
+    if save:
+        _submit(lambda: service.save_day(day, *ranges, is_admin=is_admin()), "일정을 저장했어요.")
+    if complete:
+        _submit(lambda: service.complete_day(day, *ranges, is_admin=is_admin()), "근무를 완료 처리했어요.")
+
+    if completed:
+        if st.button("예정으로 되돌리기", width="stretch", key=f"{key}_reopen"):
+            _submit(lambda: service.reopen_day(day, is_admin=is_admin()), "예정으로 되돌렸어요.")
+        return
+    if (record is None or working) and st.button("휴무로 설정", width="stretch", key=f"{key}_off"):
+        _submit(lambda: service.set_day_off(day, is_admin=is_admin()), "휴무로 설정했어요.")
+    if record is not None:
+        label = "일정 취소" if working else "휴무 해제"
+        if st.button(label, width="stretch", key=f"{key}_cancel"):
+            _confirm(f"{day_text(day)} {'일정을 취소할까요?' if working else '휴무를 해제할까요?'}", label,
+                     lambda: service.cancel_day(day, is_admin=is_admin()),
+                     "일정을 취소했어요." if working else "휴무를 해제했어요.")
+
+
+def _memo_editor(day: date, memo: str) -> None:
+    with st.form(f"memo_form_{day}", border=False):
+        value = st.text_area("메모", memo, max_chars=service.MEMO_MAX, key=f"memo_{day}_{hash(memo)}")
+        submitted = st.form_submit_button("메모 저장", width="stretch", key=f"memo_save_{day}")
+    if submitted:
+        _submit(lambda: service.save_memo(day, value, is_admin=is_admin()), "메모를 저장했어요.")
+
+
+# ── 월별 생성과 주별 정산 ───────────────────────────────────────────────
+
+def month_tools(month: date) -> None:
+    with st.container(border=True, key="card_create"):
+        st.subheader("월별 기본 일정")
+        count = service.count_creatable(month.year, month.month)
+        if count:
+            st.write(f"일정이 없는 기본 근무일 {count}일에 예정 일정을 만들어요.")
+        else:
+            st.write("새로 만들 일정이 없어요.")
+        if st.button(f"{month.month}월 일정 {count}일 만들기", disabled=not count, width="stretch", key="create_month"):
+            _submit(lambda: service.create_month(month.year, month.month, is_admin=is_admin()),
+                    f"{month.month}월 기본 일정을 만들었어요.")
+
+    start, end = payroll.month_range(month.year, month.month)
+    first_monday = payroll.week_start(start)
+    days = service.get_days(first_monday, payroll.week_end(end)).values()
+    payments = service.get_payments(first_monday, end)
+    with st.container(border=True, key="card_settle"):
+        st.subheader("주별 정산")
+        for monday in payroll.date_span(first_monday, end)[::7]:
+            week = [d for d in days if payroll.week_start(d.work_date) == monday]
+            with st.container(border=True, key=f"week_{monday}"):
+                _week_row(monday, week, payments.get(monday))
+
+
+def _week_row(monday: date, week: list[WorkDay], payment: Payment | None) -> None:
+    st.write(f"**{period_text(monday, payroll.week_end(monday))}**")
+    if payment:
+        st.write(f"지급 완료 · {won(payment.amount)} · {minutes_text(payment.total_minutes)}")
+        st.write(f"지급일 {day_text(payment.paid_on)}")
+        if st.button("지급 취소", width="stretch", key=f"unpay_{monday}"):
+            _confirm(f"{won(payment.amount)} 지급 완료를 취소할까요? 근무일은 완료(미지급) 상태로 돌아가요.",
+                     "지급 취소", lambda: service.cancel_payment(payment.id, is_admin=is_admin()),
+                     "지급을 취소했어요.")
+        return
+
+    total = payroll.totals(week)
+    if total.expected_days:
+        st.write(f"완료 {total.confirmed_days}일 / 전체 {total.expected_days}일 · 확정 {won(total.confirmed_pay)}")
+    reason = payroll.settle_block_reason(week, payment)
+    if reason:
+        st.caption(reason)
+    if st.button("정산하기", disabled=reason is not None, width="stretch", key=f"settle_{monday}"):
+        _settle_dialog(monday, week)
+
+
+@st.dialog("주별 정산")
+def _settle_dialog(monday: date, week: list[WorkDay]) -> None:
+    total = payroll.totals(week)
+    today = today_kst()
+    st.write(f"**{period_text(monday, payroll.week_end(monday))}**")
+    st.write(f"근무 {total.confirmed_days}일 · {minutes_text(total.confirmed_minutes)}")
+    st.write(f"지급 금액 **{won(total.confirmed_pay)}**")
+    paid_on = st.date_input("지급일", today, max_value=today, format="YYYY-MM-DD", key="paid_on")
+    st.caption("계좌이체는 따로 진행하고, 여기서는 지급 완료 기록만 남겨요.")
+    if st.button("지급 완료 처리", type="primary", width="stretch", key="confirm_settle"):
+        _submit(lambda: service.settle_week(monday, paid_on, is_admin=is_admin()), "지급 완료로 기록했어요.")

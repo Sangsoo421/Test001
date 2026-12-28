@@ -1,0 +1,45 @@
+"""날짜, 시간, 금액을 화면에 보여줄 글자로 바꾼다."""
+
+from datetime import date
+
+from core.payroll import COMPLETED, NONE, OFF, PAID, SCHEDULED, TimeRange, WorkDay
+
+WEEKDAYS = "월화수목금토일"
+STATE_LABELS = {
+    SCHEDULED: "근무 예정",
+    COMPLETED: "근무 완료 (미지급)",
+    PAID: "급여 지급 완료",
+    OFF: "휴무",
+    NONE: "일정 없음",
+}
+
+
+def day_text(day: date) -> str:
+    return f"{day.month}월 {day.day}일 ({WEEKDAYS[day.weekday()]})"
+
+
+def period_text(start: date, end: date) -> str:
+    return f"{day_text(start)} ~ {day_text(end)}"
+
+
+def minutes_text(minutes: int) -> str:
+    hours, rest = divmod(minutes, 60)
+    if not hours:
+        return f"{rest}분"
+    return f"{hours}시간 {rest}분" if rest else f"{hours}시간"
+
+
+def won(amount: int) -> str:
+    return f"{amount:,}원"
+
+
+def range_text(value: TimeRange | None) -> str:
+    return f"{value[0]:%H:%M}~{value[1]:%H:%M}" if value else "근무 없음"
+
+
+def extra_text(day: WorkDay) -> str:
+    if day.extra_minutes > 0:
+        return f"연장 {minutes_text(day.extra_minutes)}"
+    if day.extra_minutes < 0:
+        return f"단축 {minutes_text(-day.extra_minutes)}"
+    return ""
