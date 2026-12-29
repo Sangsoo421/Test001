@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from core import service
 from ui import admin, calendar_view, home, style
 from ui.components import logo
+from ui.text import lines
 
 st.set_page_config(page_title="선우네 돌봄 스케쥴", page_icon="static/icon-192.png", layout="centered",
                    initial_sidebar_state="collapsed")
@@ -32,4 +33,4 @@ try:
             calendar_view.render()
 except SQLAlchemyError:
     logging.getLogger("care").exception("DB 오류")
-    st.error("데이터를 불러오지 못했어요. 잠시 후 새로고침해 주세요.")
+    st.error(lines("데이터를 불러오지 못했어요. 잠시 후 새로고침해 주세요."))

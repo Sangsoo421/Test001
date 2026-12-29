@@ -6,6 +6,7 @@ from core import payroll as p
 from core.clock import to_kst_date
 from core.config import ConfigError, normalize_database_url
 from core.holidays_kr import holidays_between
+from ui.text import lines
 
 AM = (time(6, 30), time(9, 30))
 PM = (time(15, 30), time(18, 30))
@@ -91,3 +92,9 @@ def test_DB_주소_변환():
     assert pooler.endswith("/postgres?sslmode=require")
     with pytest.raises(ConfigError):
         normalize_database_url("mysql://u:p@h/d")
+
+
+def test_문장마다_줄_바꿈():
+    assert lines("끝난 날이에요. 6.5시간을 먼저 고쳐 주세요.") == "끝난 날이에요.  \n6.5시간을 먼저 고쳐 주세요."
+    assert lines("취소할까요? 상태로 돌아가요.", gap=True) == "취소할까요?\n\n상태로 돌아가요."
+    assert lines("한 문장이에요.") == "한 문장이에요."

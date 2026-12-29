@@ -391,6 +391,7 @@ def test_E22_두_번_눌러_휴무(page, server, db):
         assert rows(db, f"SELECT count(*) FROM work_days WHERE work_date = '{day}'") == [(0,)]
     double("2027-01-09")  # 정산된 주의 토요일
     expect(dialog).to_contain_text("이미 정산된 주")
+    shot(page, "cannot_change_week")
     dialog.get_by_role("button", name="확인").tap()
     expect(dialog).to_have_count(0)
 
@@ -681,12 +682,15 @@ def test_E31_세_번_눌러_완료_되돌리기(page, server, db):
     expect(dialog).to_have_count(0)
 
     tap("2027-01-13", 2)  # 두 번이면 방법을 알려준다.
-    expect(dialog).to_contain_text("세 번 누르면")
+    expect(dialog.get_by_test_id("stMarkdownContainer").locator("p").filter(has_text="요.")).to_have_text(
+        ["1월 13일 (수)은 근무 완료된 날이에요.", "빠르게 세 번 누르면 예정으로 돌아가요."])  # 문장마다 한 줄
+    shot(page, "cannot_change")
     dialog.get_by_role("button", name="확인").tap()
     expect(dialog).to_have_count(0)
     has_state(page, "2027-01-13", "completed")
 
     tap("2027-01-05", 3)  # 급여 지급 완료일은 안내만 하고 그대로다.
     expect(dialog).to_contain_text("지급 취소")
+    shot(page, "cannot_change_paid")
     has_state(page, "2027-01-05", "paid")
     assert page.browser_errors == []

@@ -100,6 +100,8 @@ button[aria-busy="true"]::after {{
   color: {HOLIDAY}; border-color: #F3C6C6; background: #FFF7F7;
 }}
 
+/* 안내 문구: 낱말 중간에서 줄이 바뀌지 않게 한다. */
+[data-testid=stMarkdownContainer] p {{ word-break: keep-all; overflow-wrap: anywhere; }}
 /* 홈: 두 카드가 화면 높이를 나눠 채운다. 글자는 화면 크기에 맞춰 커진다. */
 [data-testid="stMainBlockContainer"]:has(.st-key-card_today) {{ padding-bottom: calc(16px + env(safe-area-inset-bottom)); }}
 [data-testid="stMainBlockContainer"]:has(.st-key-card_today):has(.st-key-admin_bar) {{

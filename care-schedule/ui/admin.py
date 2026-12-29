@@ -17,7 +17,7 @@ from core.payroll import COMPLETED, OFF, PAID, SCHEDULED, Settings, TimeRange, W
 from core.service import RuleError
 from ui import style
 from ui.components import date_pick, pin_input
-from ui.text import WEEKDAYS, day_text, hours_text, period_text, range_text, won
+from ui.text import WEEKDAYS, day_text, hours_text, lines, period_text, range_text, won
 
 
 def is_admin() -> bool:
@@ -37,11 +37,11 @@ def _submit(action: Callable[[], object], success: str) -> None:
     try:
         action()
     except RuleError as error:
-        st.error(str(error))
+        st.error(lines(str(error)))
         return
     except SQLAlchemyError:
         logging.getLogger("care").exception("저장 오류")
-        st.error("저장하지 못했어요. 잠시 후 다시 시도해 주세요.")
+        st.error(lines("저장하지 못했어요. 잠시 후 다시 시도해 주세요."))
         return
     st.session_state.flash = success
     st.rerun()
@@ -49,7 +49,7 @@ def _submit(action: Callable[[], object], success: str) -> None:
 
 @st.dialog("확인해 주세요")
 def _confirm(message: str, button: str, action: Callable[[], object], success: str) -> None:
-    st.write(message)
+    st.write(lines(message, gap=True))
     if st.button(button, type="primary", width="stretch", key="confirm_yes"):
         _submit(action, success)
 
@@ -89,7 +89,7 @@ def _pin_dialog() -> None:
         st.rerun()
     pin_input(st.session_state.get("pin_tries", 0), _on_pin_submit)
     if st.session_state.pin_error:
-        st.error(st.session_state.pin_error)
+        st.error(lines(st.session_state.pin_error))
 
 
 def _exit_admin() -> None:
@@ -139,9 +139,9 @@ def _settings_dialog() -> None:
     now = service.settings_for(today, versions)
     for later in versions:
         if later.effective_from > today:
-            st.info(f"{later.effective_from:%Y-%m-%d}부터 시급 {won(later.hourly_wage)}, "
-                    f"오전 {range_text(later.am)}, 오후 {range_text(later.pm)}으로 예약되어 있어요. "
-                    "그보다 이른 날짜부터 새로 저장하면 이 예약은 없어져요.")
+            st.info(lines(f"{later.effective_from:%Y-%m-%d}부터 시급 {won(later.hourly_wage)}, "
+                          f"오전 {range_text(later.am)}, 오후 {range_text(later.pm)}으로 예약되어 있어요. "
+                          "그보다 이른 날짜부터 새로 저장하면 이 예약은 없어져요."))
     start = date_pick("적용 시작일", today, date(today.year + 2, 12, 31), key="set_from")
     with st.form("settings_form", border=False):
         wage = st.number_input("시급 (원)", 1, service.WAGE_MAX, now.hourly_wage, step=10, key="set_wage")
@@ -150,7 +150,7 @@ def _settings_dialog() -> None:
         weekdays = st.pills("기본 근무요일", range(1, 8), selection_mode="multi", default=now.work_weekdays,
                             format_func=lambda n: WEEKDAYS[n - 1], key="set_weekdays")
         holidays_off = st.checkbox("공휴일은 기본 휴무", now.holidays_off, key="set_holidays_off")
-        st.caption("시작일 이후의 예정 일정에 새 시급과 시간이 적용돼요. 완료되거나 지급된 근무는 바뀌지 않아요.")
+        st.caption(lines("시작일 이후의 예정 일정에 새 시급과 시간이 적용돼요. 완료되거나 지급된 근무는 바뀌지 않아요."))
         submitted = st.form_submit_button("저장", type="primary", width="stretch")
     if submitted:
         new = Settings(start, int(wage), am, pm, tuple(sorted(weekdays)), holidays_off)
@@ -169,7 +169,7 @@ def day_editor(day: date, record: WorkDay | None, state: str, settings: Settings
 
 @st.dialog("지금은 바꿀 수 없어요")
 def _cannot_change_dialog(message: str) -> None:
-    st.write(message)
+    st.write(lines(message, gap=True))
     if st.button("확인", type="primary", width="stretch", key="cannot_change_ok"):
         st.rerun()
 
@@ -183,15 +183,14 @@ def toggle_work_by_double_tap(day: date, record: WorkDay | None, rest: bool) -> 
     monday = payroll.week_start(day)
     if record and record.payment_id:
         _cannot_change_dialog(f"{day_text(day)}은 급여 지급까지 끝난 날이에요. "
-                              "바꾸려면 아래에서 '지급 취소'를 먼저 눌러 주세요.")
+                              "아래에서 '지급 취소'를 먼저 눌러 주세요.")
     elif service.get_payments(monday, monday):
-        _cannot_change_dialog("이미 정산된 주예요. 바꾸려면 그 주의 급여 지급 완료된 날짜를 눌러 "
-                              "'지급 취소'를 먼저 해 주세요.")
+        _cannot_change_dialog("이미 정산된 주예요. 지급된 날짜에서 '지급 취소'를 눌러 주세요.")
     elif record is None:
         _submit(lambda: service.restore_day(day, is_admin=is_admin()), f"{day_text(day)}에 근무를 추가했어요.")
     elif record.status == COMPLETED:
         _cannot_change_dialog(f"{day_text(day)}은 근무 완료된 날이에요. "
-                              "날짜를 빠르게 세 번 누르면 근무 예정으로 돌아가요.")
+                              "빠르게 세 번 누르면 예정으로 돌아가요.")
     elif record.status == OFF:
         _submit(lambda: service.restore_day(day, is_admin=is_admin()), f"{day_text(day)}을 근무 예정으로 되돌렸어요.")
     elif rest:
@@ -345,7 +344,8 @@ def _week_row(monday: date, week: list[WorkDay]) -> None:
 
 @st.dialog("근무 완료 확인")
 def _complete_week_dialog(monday: date, left: list[WorkDay]) -> None:
-    st.write(f"아직 완료 처리하지 않은 근무가 {len(left)}일 있어요. 아래 시간 그대로 근무 완료로 처리할까요?")
+    st.write(lines(f"아직 완료 처리하지 않은 근무가 {len(left)}일 있어요. "
+                   "아래 시간 그대로 근무 완료로 처리할까요?", gap=True))
     st.html(style.facts([(day_text(d.work_date), f"{hours_text(d.minutes)} · {won(d.pay)}", False) for d in left]))
     st.caption("시간이 달랐거나 쉰 날이 있으면 '아니요'를 누르고 그 날짜를 먼저 고쳐 주세요.")
     if st.button("네, 완료 처리할게요", type="primary", width="stretch", key="complete_week_yes"):

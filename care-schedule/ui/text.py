@@ -1,5 +1,6 @@
 """날짜, 시간, 금액을 화면에 보여줄 글자로 바꾼다."""
 
+import re
 from datetime import date
 
 from core.payroll import COMPLETED, NONE, OFF, PAID, SCHEDULED, TimeRange, WorkDay
@@ -53,3 +54,8 @@ def extra_text(day: WorkDay) -> str:
     if day.extra_minutes < 0:
         return f"단축 {minutes_text(-day.extra_minutes)}"
     return ""
+
+
+def lines(message: str, gap: bool = False) -> str:
+    """문장마다 줄을 바꾼다. gap이면 문장 사이를 조금 띄운다(안내창용). st.write 같은 Markdown 출력에 쓴다."""
+    return re.sub(r"(?<=[.?]) +", "\n\n" if gap else "  \n", message)
