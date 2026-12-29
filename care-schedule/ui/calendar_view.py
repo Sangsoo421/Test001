@@ -80,7 +80,7 @@ def render() -> None:
         admin.toggle_work_by_double_tap(doubled, days.get(doubled), rest)
     tripled = st.session_state.pop("cal_triple", None)
     if tripled:
-        admin.reopen_by_triple_tap(tripled, days.get(tripled))
+        admin.toggle_done_by_triple_tap(tripled, days.get(tripled))
     _legend()
 
     if selected:

@@ -120,10 +120,10 @@ _calendar = st.components.v2.component(
           const count = again ? last.count + 1 : 1;
           clearTimeout(grid.waiting);
           grid.lastTap = { date: cell.date, at: now, count };
-          if (count > 3) return;  // 되돌린 뒤 이어서 누른 것은 무시한다.
-          if (count === 3) return setTriggerValue(cell.state === "completed" ? "triple" : "double", cell.date);
+          if (count > 3) return;  // 바뀐 뒤 이어서 누른 것은 무시한다.
+          if (count === 3) return setTriggerValue(cell.state === "paid" ? "double" : "triple", cell.date);
           if (count === 1) return setTriggerValue("pick", cell.date);
-          if (["completed", "paid"].includes(cell.state)) {  // 세 번째 누름이 올 수 있으니 잠깐 기다린다.
+          if (["scheduled", "completed", "paid"].includes(cell.state)) {  // 세 번째 누름이 올 수 있으니 잠깐 기다린다.
             grid.waiting = setTimeout(() => setTriggerValue("double", cell.date), DOUBLE_MS);
           } else {
             grid.lastTap = null;
@@ -281,7 +281,7 @@ def logo() -> bool:
 def calendar_grid(data: dict, on_change) -> None:
     """날짜를 고르거나 달을 옮기면 on_change가 st.session_state["calendar"]의 pick, double, triple, move를 읽는다.
 
-    double은 관리자모드에서 같은 날짜를 빠르게 두 번, triple은 근무 완료일을 세 번 눌렀을 때만 온다."""
+    double은 관리자모드에서 같은 날짜를 빠르게 두 번, triple은 근무 예정일이나 완료일을 세 번 눌렀을 때만 온다."""
     _calendar(key="calendar", data=data, on_pick_change=on_change, on_double_change=on_change,
               on_triple_change=on_change, on_move_change=on_change)
 

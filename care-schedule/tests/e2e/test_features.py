@@ -831,3 +831,44 @@ def test_E34_기기에서_관리자모드_유지(page, server, db):
     page.reload()
     expect(button(page, "종료")).to_be_visible()
     assert page.browser_errors == []
+
+
+def test_E35_세_번_눌러_완료_처리(page, server, db):
+    seed(db)
+    open_app(page, server)
+    enter_admin(page)
+    calendar(page)
+    dialog = page.get_by_role("dialog")
+
+    def tap(day, times, gap=0):
+        idle(page)
+        page.wait_for_timeout(500)
+        for _ in range(times):
+            cell(page, day).tap()
+            page.wait_for_timeout(gap)
+
+    query = "SELECT status, am_start, am_end, pm_start, pm_end, hourly_wage FROM work_days WHERE work_date = '2027-01-15'"
+    before = rows(db, query)[0]  # 오늘, 6.5시간
+    tap("2027-01-15", 3, gap=250)
+    has_state(page, "2027-01-15", "completed")
+    assert rows(db, query) == [("completed", *before[1:])]
+    tap("2027-01-15", 3)  # 다시 세 번이면 예정으로 돌아온다.
+    has_state(page, "2027-01-15", "scheduled")
+    assert rows(db, query) == [before]
+
+    tap("2027-01-14", 6)  # 더 많이 눌러도 한 번만 바뀐다.
+    has_state(page, "2027-01-14", "completed")
+    page.wait_for_timeout(700)
+    idle(page)
+    has_state(page, "2027-01-14", "completed")
+    expect(dialog).to_have_count(0)
+
+    tap("2027-01-15", 2, gap=250)  # 두 번은 그대로 휴무다.
+    has_state(page, "2027-01-15", "off")
+
+    tap("2027-01-18", 3)  # 아직 오지 않은 날
+    expect(dialog).to_contain_text("아직 오지 않은 날이에요.")
+    dialog.get_by_role("button", name="확인").tap()
+    expect(dialog).to_have_count(0)
+    has_state(page, "2027-01-18", "scheduled")
+    assert page.browser_errors == []

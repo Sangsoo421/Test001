@@ -216,10 +216,17 @@ def toggle_work_by_double_tap(day: date, record: WorkDay | None, rest: bool) -> 
         _submit(lambda: service.set_day_off(day, is_admin=is_admin()), f"{day_text(day)}을 휴무로 바꿨어요.")
 
 
-def reopen_by_triple_tap(day: date, record: WorkDay | None) -> None:
-    """달력에서 근무 완료일을 세 번 누르면 시간은 그대로 두고 근무 예정으로 되돌린다."""
-    if is_admin() and record and record.status == COMPLETED and not record.payment_id:
+def toggle_done_by_triple_tap(day: date, record: WorkDay | None) -> None:
+    """달력에서 세 번 누르면 시간은 그대로 두고 근무 예정과 근무 완료를 서로 바꾼다."""
+    if not is_admin() or record is None or record.payment_id:
+        return
+    if record.status == COMPLETED:
         _submit(lambda: service.reopen_day(day, is_admin=is_admin()), f"{day_text(day)}을 근무 예정으로 되돌렸어요.")
+    elif record.status == SCHEDULED and day > today_kst():
+        _cannot_change_dialog(f"{day_text(day)}은 아직 오지 않은 날이에요. 근무한 뒤에 완료할 수 있어요.")
+    elif record.status == SCHEDULED:
+        _submit(lambda: service.complete_day(day, record.am, record.pm, is_admin=is_admin()),
+                f"{day_text(day)}을 근무 완료로 처리했어요.")
 
 
 def _schedule_editor(day: date, record: WorkDay | None, settings: Settings) -> None:
