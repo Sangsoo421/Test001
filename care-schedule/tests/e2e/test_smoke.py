@@ -104,7 +104,8 @@ def test_전체_흐름(page, server, db):
 
     # 메모는 입력한 글자 그대로 보인다.
     pick(page, "2027-01-15", "1월 15일 (금)")
-    page.get_by_label("메모").fill("<b>병원</b> 방문")
+    page.get_by_role("button", name="메모 쓰기").tap()
+    dialog.get_by_role("textbox").fill("<b>병원</b> 방문")
     button(page, "메모 저장").tap()
     expect(page.locator(".st-key-card_day [data-testid=stText]")).to_have_text("<b>병원</b> 방문")
 
@@ -136,7 +137,7 @@ def test_전체_흐름(page, server, db):
     button(page, "종료").tap()
     expect(button(page, "종료")).to_have_count(0)
     pick(page, "2027-01-15", "1월 15일 (금)")
-    for name in ("수정 저장", "근무 완료", "메모 저장", "정산하기", "지급 취소", "기본 설정"):
+    for name in ("수정 저장", "근무 완료", "메모 쓰기", "메모 고치기", "정산하기", "지급 취소", "기본 설정"):
         expect(button(page, name)).to_have_count(0)
     shot(page, "calendar_view")
 

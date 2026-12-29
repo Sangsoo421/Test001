@@ -113,7 +113,6 @@ def _detail(day: date, record: WorkDay | None, state: str, holiday: str | None, 
         html += style.sub(holiday, "holiday-name")
     if state in (SCHEDULED, COMPLETED, PAID):
         html += style.hours(record) + style.facts([
-            ("시급", won(record.hourly_wage), False),
             ("예상 급여" if state == SCHEDULED else "급여", won(record.pay), True),
         ])
     st.html(html)
@@ -123,4 +122,5 @@ def _detail(day: date, record: WorkDay | None, state: str, holiday: str | None, 
         st.html(style.sub("메모"))
         st.text(memo)
     if admin.is_admin():
-        admin.day_editor(day, record, state, settings, memo)
+        admin.memo_button(day, memo)
+        admin.day_editor(day, record, state, settings)

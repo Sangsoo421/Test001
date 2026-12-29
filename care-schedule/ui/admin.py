@@ -147,13 +147,12 @@ def _settings_dialog() -> None:
 
 # ── 날짜별 편집 ─────────────────────────────────────────────────────────
 
-def day_editor(day: date, record: WorkDay | None, state: str, settings: Settings, memo: str) -> None:
+def day_editor(day: date, record: WorkDay | None, state: str, settings: Settings) -> None:
     st.divider()
     if state == PAID:
         st.info("정산된 근무예요. 고치려면 아래 주별 정산에서 지급을 먼저 취소해 주세요.")
     else:
         _schedule_editor(day, record, settings)
-    _memo_editor(day, memo)
 
 
 @st.dialog("휴무로 바꿀 수 없어요")
@@ -215,12 +214,23 @@ def _schedule_editor(day: date, record: WorkDay | None, settings: Settings) -> N
                      "일정을 취소했어요." if working else "휴무를 해제했어요.")
 
 
-def _memo_editor(day: date, memo: str) -> None:
-    with st.form(f"memo_form_{day}", border=False):
-        value = st.text_area("메모", memo, max_chars=service.MEMO_MAX, key=f"memo_{day}_{hash(memo)}")
-        submitted = st.form_submit_button("메모 저장", width="stretch", key=f"memo_save_{day}")
-    if submitted:
+def memo_button(day: date, memo: str) -> None:
+    """홈의 오늘 카드와 달력의 날짜 카드에 함께 쓴다."""
+    if st.button("메모 고치기" if memo else "메모 쓰기", icon=":material/edit_note:", width="stretch", key="memo_open"):
+        _memo_dialog(day, memo)
+
+
+@st.dialog("메모")
+def _memo_dialog(day: date, memo: str) -> None:
+    with st.form("memo_form", border=False):
+        value = st.text_area(day_text(day), memo, height=180, max_chars=service.MEMO_MAX,
+                             placeholder="선생님께 전할 내용을 적어 주세요.", key=f"memo_{day}")
+        saved = st.form_submit_button("메모 저장", type="primary", width="stretch")
+        cleared = bool(memo) and st.form_submit_button("메모 지우기", width="stretch")
+    if saved:
         _submit(lambda: service.save_memo(day, value, is_admin=is_admin()), "메모를 저장했어요.")
+    if cleared:
+        _submit(lambda: service.save_memo(day, "", is_admin=is_admin()), "메모를 지웠어요.")
 
 
 # ── 월별 생성과 주별 정산 ───────────────────────────────────────────────

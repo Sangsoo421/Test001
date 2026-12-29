@@ -8,7 +8,7 @@ from core import payroll, service
 from core.clock import today_kst
 from core.holidays_kr import holidays_between
 from core.payroll import NONE, OFF, WorkDay
-from ui import style
+from ui import admin, style
 from ui.text import day_text
 
 
@@ -35,6 +35,8 @@ def _today_card(today: date, record: WorkDay | None, memo: str) -> None:
         html += style.note("오늘 메모", memo)
     with st.container(key="card_today"):
         st.html(html)
+        if admin.is_admin():
+            admin.memo_button(today, memo)
 
 
 def _next_card(record: WorkDay | None) -> None:

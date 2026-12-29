@@ -29,7 +29,7 @@ STATE_CSS = "\n".join(f".{name} {{ color: {fg}; background: {bg}; }}" for name, 
 GLOBAL_CSS = f"""<style>
 /* Streamlit 기본 요소 숨기기 */
 [data-testid="stHeader"], [data-testid="stSidebar"], footer {{ display: none; }}
-[data-testid="stHeaderActionElements"] {{ display: none; }}
+[data-testid="stHeaderActionElements"], [data-testid="InputInstructions"] {{ display: none; }}
 
 /* 전체 배치 */
 [data-testid="stMainBlockContainer"] {{
@@ -76,6 +76,7 @@ hr {{ margin: 4px 0 !important; }}
 [data-testid="stToast"] {{ width: 100%; max-width: 448px; margin: 0 auto; }}
 [data-testid="stCheckbox"] label {{ min-height: 44px; align-items: center; }}
 [data-testid="stPills"] button, [data-testid="stButtonGroup"] button {{ min-height: 44px; min-width: 40px; }}
+.st-key-memo_open button {{ background: #FFF6DB; border-color: #F0DFA8; color: #7A5B00; }}
 /* 되돌리기 어려운 동작 */
 [class*="st-key-edit_"][class*="_cancel"] button, [class*="st-key-unpay_"] button {{
   color: {HOLIDAY}; border-color: #F3C6C6; background: #FFF7F7;

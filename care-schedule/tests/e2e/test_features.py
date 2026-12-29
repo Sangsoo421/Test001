@@ -142,7 +142,7 @@ def test_E4_E5_E6_달력_표시(page, server, db):
 def test_E7_E8_E9_관리자_진입(page, server, db):
     open_app(page, server)
     calendar(page)
-    names = ("일정 추가", "근무 완료", "휴무로 설정", "메모 저장", "정산하기", "기본 설정", "종료")
+    names = ("일정 추가", "근무 완료", "휴무로 설정", "메모 쓰기", "메모 고치기", "정산하기", "기본 설정", "종료")
     for name in names:
         expect(button(page, name)).to_have_count(0)
     for _ in range(5):  # 3초를 넘겨 5번
@@ -273,9 +273,12 @@ def test_E14_E16_메모와_공유(page, server, db):
     enter_admin(page)
     calendar(page)
     memo = "<img src=x onerror=alert(1)> **별표** 30분 늦음"
-    for value in ("처음 메모", memo):
-        page.get_by_label("메모").fill(value)
+    dialog = page.get_by_role("dialog")
+    for name, value in (("메모 쓰기", "처음 메모"), ("메모 고치기", memo)):
+        page.get_by_role("button", name=name).tap()
+        dialog.get_by_role("textbox").fill(value)
         button(page, "메모 저장").tap()
+        expect(dialog).to_have_count(0)
         expect(card(page, "day").get_by_test_id("stText")).to_have_text(value)
         idle(page)
 
@@ -390,3 +393,33 @@ def test_E23_합계는_시간으로(page, server, db):
     calendar(page)
     expect(card(page, "month")).to_contain_text("8일 · 48.5시간")  # 완료 8일, 하루는 6.5시간
     expect(card(page, "month")).not_to_contain_text("분")
+
+
+def test_E24_홈에서_메모_쓰고_지우기(page, server, db):
+    open_app(page, server)
+    expect(page.locator(".st-key-memo_open")).to_have_count(0)
+    enter_admin(page)
+    dialog = page.get_by_role("dialog")
+    page.get_by_role("button", name="메모 쓰기").tap()
+    expect(dialog).to_contain_text("1월 15일 (금)")
+    dialog.get_by_role("textbox").fill("간식은 냉장고에 있어요")
+    expect(dialog.get_by_text("Press")).to_be_hidden()  # Streamlit의 영어 안내문
+    shot(page, "memo_dialog")
+    button(page, "메모 저장").tap()
+    expect(card(page, "today").locator(".note p")).to_have_text("간식은 냉장고에 있어요")
+    assert rows(db, "SELECT work_date, memo FROM day_memos") == [(date(2027, 1, 15), "간식은 냉장고에 있어요")]
+    idle(page)
+    page.wait_for_timeout(300)
+    shot(page, "home_admin")
+
+    calendar(page)  # 달력의 날짜 카드: 시급 줄은 없고, 메모 버튼이 일정 편집보다 위에 있다.
+    expect(card(page, "day")).not_to_contain_text("시급")
+    memo_y = page.locator(".st-key-memo_open").bounding_box()["y"]
+    assert memo_y < button(page, "일정 추가").bounding_box()["y"] - 200
+    page.get_by_role("button", name="메모 고치기").tap()
+    expect(dialog.get_by_role("textbox")).to_have_value("간식은 냉장고에 있어요")
+    button(page, "메모 지우기").tap()
+    expect(dialog).to_have_count(0)
+    expect(page.get_by_role("button", name="메모 쓰기")).to_be_visible()
+    assert rows(db, "SELECT count(*) FROM day_memos") == [(0,)]
+    assert page.browser_errors == []
