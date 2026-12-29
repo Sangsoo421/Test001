@@ -4,6 +4,7 @@
 컴포넌트 안에는 화면 공통 CSS가 닿지 않으므로 색을 ui/style.py에서 받아 넣는다.
 """
 
+from collections.abc import Callable
 from datetime import date
 
 import streamlit as st
@@ -130,15 +131,34 @@ _pin = st.components.v2.component(
     input {{ margin: 6px 0 12px; border: 1px solid #C9D2DE; text-align: center; font-size: 24px;
              letter-spacing: 8px; color: {TEXT}; background: #fff; }}
     button {{ border: 0; background: {PRIMARY}; color: #fff; font-weight: 700; }}
+    .busy input {{ opacity: .5; }}
+    .busy button {{ display: flex; align-items: center; justify-content: center; gap: 10px; }}
+    .busy button::before {{ content: ""; width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box;
+                            border: 3px solid #ffffff66; border-top-color: #fff; animation: spin .8s linear infinite; }}
+    @keyframes spin {{ to {{ transform: rotate(360deg); }} }}
     """,
     js="""
-    export default function ({ parentElement, setTriggerValue }) {
-      const input = parentElement.querySelector("#pin");
-      parentElement.querySelector("form").onsubmit = (event) => {
+    export default function ({ parentElement, data, setTriggerValue }) {
+      const find = (selector) => parentElement.querySelector(selector);
+      const form = find("form"), input = find("#pin"), button = find("button");
+      const setBusy = (busy) => {
+        clearTimeout(form.timer);
+        form.classList.toggle("busy", busy);
+        input.readOnly = button.disabled = busy;
+        button.textContent = busy ? "확인하는 중…" : "확인";
+        if (busy) form.timer = setTimeout(() => setBusy(false), 30000);  // 연결이 끊기면 다시 누를 수 있게 한다.
+      };
+      if (form.tries !== data.tries) {  // 서버가 확인을 마쳤다.
+        form.tries = data.tries;
+        setBusy(false);
+      }
+      form.onsubmit = (event) => {
         event.preventDefault();
+        if (button.disabled) return;
         setTriggerValue("submit", input.value);
         input.value = "";
         input.focus();
+        setBusy(true);  // 서버의 답을 기다리지 않고 바로 보여준다.
       };
     }
     """,
@@ -242,9 +262,11 @@ def calendar_grid(data: dict, on_change) -> None:
     _calendar(key="calendar", data=data, on_pick_change=on_change, on_double_change=on_change, on_move_change=on_change)
 
 
-def pin_input() -> str | None:
-    """확인을 눌렀을 때만 입력값을 돌려준다. 값은 세션에 남지 않는다."""
-    return _pin(key="pin", on_submit_change=lambda: None).submit
+def pin_input(tries: int, on_submit: Callable[[], None]) -> None:
+    """확인을 누르면 on_submit을 부른다. 입력값은 그 안에서 st.session_state["pin"].submit으로만 읽을 수 있다.
+
+    tries가 바뀔 때까지 "확인하는 중"으로 보인다."""
+    _pin(key="pin", data={"tries": tries}, on_submit_change=on_submit)
 
 
 def date_pick(label: str, today: date, last: date, key: str) -> date:

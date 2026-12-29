@@ -464,3 +464,32 @@ def test_E25_시간_선택_범위(page, server, db):
     dialog = page.get_by_role("dialog")
     for label, result in expected.items():
         assert choices(label, dialog) == result, label
+
+
+def test_E26_PIN_확인하는_중_표시(page, server, db):
+    open_app(page, server)
+    tap_logo(page)
+    dialog = page.get_by_role("dialog")
+    waiting = dialog.get_by_role("button", name="확인하는 중…")
+
+    def submit_slowly(pin, name=None):
+        with db.begin() as conn:  # 이 행을 잡고 있는 동안 서버의 PIN 확인이 끝나지 않는다.
+            conn.execute(text("SELECT * FROM auth_attempts FOR UPDATE"))
+            page.get_by_label("PIN 6자리").fill(pin)
+            button(page, "확인").tap()
+            expect(waiting).to_be_visible(timeout=500)
+            expect(waiting).to_be_disabled()
+            page.wait_for_timeout(1500)
+            expect(waiting).to_be_visible()
+            if name:
+                shot(page, name)
+
+    submit_slowly("000000")
+    expect(dialog).to_contain_text("4번 더 틀리면")
+    expect(button(page, "확인")).to_be_enabled()
+    expect(waiting).to_have_count(0)
+    submit_slowly(PIN, "pin_wait")
+    expect(button(page, "종료")).to_be_visible()
+    expect(dialog).to_have_count(0)
+    assert rows(db, "SELECT fail_count FROM auth_attempts WHERE scope = 'admin'") == [(0,)]
+    assert page.browser_errors == []

@@ -58,29 +58,38 @@ def _confirm(message: str, button: str, action: Callable[[], object], success: s
 
 def open_pin_dialog() -> None:
     if not is_admin():
+        st.session_state.pin_error = ""
         _pin_dialog()
 
 
-@st.dialog("관리자 인증")
-def _pin_dialog() -> None:
-    pin = pin_input()
-    if pin is None:
-        return
+def _check_pin(pin: str) -> str:
+    """맞으면 관리자모드로 바꾸고 빈 글자를, 아니면 이유를 돌려준다."""
     if not re.fullmatch(r"[0-9]{6}", pin):
-        st.error("숫자 6자리를 입력해 주세요.")
-        return
+        return "숫자 6자리를 입력해 주세요."
     try:
         result = auth.check_pin(pin)
     except SQLAlchemyError:
         logging.getLogger("care").exception("PIN 확인 오류")
-        st.error("확인하지 못했어요. 잠시 후 다시 시도해 주세요.")
-        return
-    if not result.ok:
-        st.error(result.message)
-        return
-    st.session_state.is_admin = True
-    st.session_state.flash = "관리자모드를 시작했어요."
-    st.rerun()
+        return "확인하지 못했어요. 잠시 후 다시 시도해 주세요."
+    if result.ok:
+        st.session_state.is_admin = True
+        st.session_state.flash = "관리자모드를 시작했어요."
+    return result.message
+
+
+def _on_pin_submit() -> None:
+    state = st.session_state
+    state.pin_error = _check_pin(state["pin"].submit or "")
+    state.pin_tries = state.get("pin_tries", 0) + 1
+
+
+@st.dialog("관리자 인증")
+def _pin_dialog() -> None:
+    if is_admin():  # 창이 닫힐 때까지 "확인하는 중"을 그대로 둔다.
+        st.rerun()
+    pin_input(st.session_state.get("pin_tries", 0), _on_pin_submit)
+    if st.session_state.pin_error:
+        st.error(st.session_state.pin_error)
 
 
 def _exit_admin() -> None:
