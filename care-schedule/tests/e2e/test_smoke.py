@@ -74,21 +74,14 @@ def test_전체_흐름(page, server, db):
     for index, day in ((0, "2027-01-03"), (1, "2027-01-04"), (5, "2027-01-01"), (6, "2027-01-02")):
         assert abs(names.nth(index).bounding_box()["x"] - cell(page, day).bounding_box()["x"]) < 1
 
-    # 화요일은 25분 연장해서 완료
+    # 화요일은 30분 연장해서 완료
     pick(page, "2027-01-05", "1월 5일 (화)")
-    end = page.get_by_role("group", name="오후 종료")
-    if end.count() == 0:
-        shot(page, "time_input")
-        end = page.get_by_label("오후 종료")
-    segments = end.get_by_role("spinbutton")
-    assert segments.count() == 2, end.first.evaluate("e => e.outerHTML")
-    segments.nth(0).click()
-    page.keyboard.type("1855")
-    page.keyboard.press("Tab")
+    page.get_by_role("combobox", name="오후 종료").tap()
+    page.get_by_role("option", name="19:00", exact=True).tap()
     button(page, "근무 완료").tap()
     expect(cell(page, "2027-01-05")).to_have_class(re.compile("completed"))
-    expect(page.locator(".st-key-card_day")).to_contain_text("연장 25분")
-    expect(page.locator(".st-key-card_day")).to_contain_text("83,417원")
+    expect(page.locator(".st-key-card_day")).to_contain_text("연장 30분")
+    expect(page.locator(".st-key-card_day")).to_contain_text("84,500원")
 
     for n, name in ((4, "월"), (6, "수"), (7, "목"), (8, "금")):
         pick(page, f"2027-01-0{n}", f"1월 {n}일 ({name})")
@@ -98,13 +91,13 @@ def test_전체_흐름(page, server, db):
     week = page.locator(".st-key-week_2027-01-04")
     week.get_by_role("button", name="정산하기").tap()
     dialog = page.get_by_role("dialog")
-    expect(dialog).to_contain_text("395,417원")
+    expect(dialog).to_contain_text("396,500원")
     shot(page, "settle")
     dialog.get_by_role("button", name="지급 완료 처리").tap()
     expect(cell(page, "2027-01-05")).to_have_class(re.compile("paid"))
     assert cell(page, "2027-01-05").evaluate("e => getComputedStyle(e).backgroundColor") == "rgb(237, 228, 255)"
     with db.connect() as conn:
-        assert conn.execute(text("SELECT total_minutes, amount FROM weekly_payments")).all() == [(1825, 395417)]
+        assert conn.execute(text("SELECT total_minutes, amount FROM weekly_payments")).all() == [(1830, 396500)]
     shot(page, "calendar_admin")
 
     # 지급 취소 → 초록색, 다시 정산 → 보라색
@@ -157,7 +150,7 @@ def test_전체_흐름(page, server, db):
     server.stop()
     server.start()
     page.goto(server.url)
-    expect(page.locator(".st-key-card_last_week")).to_contain_text("395,417원")
+    expect(page.locator(".st-key-card_last_week")).to_contain_text("396,500원")
     expect(page.locator(".st-key-card_next")).to_contain_text("1월 20일 (수)")
     expect(page.locator(".st-key-card_memo")).to_contain_text("<b>병원</b> 방문")
     no_side_scroll(page)

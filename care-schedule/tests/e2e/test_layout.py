@@ -35,7 +35,7 @@ PROBLEMS = """() => {
     if (e.matches("button, b, dd, dt, h3, p, .badge") && e.scrollWidth > e.clientWidth + 1 && e.clientWidth)
       found.push("잘림 " + name);
     if (e.matches("[data-testid=stHorizontalBlock]") && e.scrollWidth > e.clientWidth + 1) found.push("안쪽 가로 스크롤 " + name);
-    if (e.matches("[data-testid=stTimeInputTimeDisplay]") && box.height < 48) found.push("낮은 입력칸 " + box.height);
+    if (e.matches("[data-testid=stSelectbox]") && box.height < 70) found.push("낮은 입력칸 " + box.height);
     if (e.matches("button:not([tabindex='-1'])") && !e.closest("[data-testid=stToast], [data-testid=stNumberInputContainer]")
         && box.height < 44 && e.getAttribute("aria-label") !== "Close") found.push("작은 버튼 " + box.height + " " + name);
   });

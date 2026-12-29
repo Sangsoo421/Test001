@@ -51,8 +51,9 @@ def db(database_url):
 
 
 @pytest.fixture
-def server(app_env, db):
-    app = Server(app_env)
+def server(request, app_env, db):
+    marker = request.node.get_closest_marker("now")
+    app = Server({**app_env, "APP_FAKE_NOW": marker.args[0]} if marker else app_env)
     app.start()
     yield app
     app.stop()

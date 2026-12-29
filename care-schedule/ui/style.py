@@ -60,10 +60,10 @@ GLOBAL_CSS = f"""<style>
 [data-testid="stButton"] button, [data-testid="stFormSubmitButton"] button {{ min-height: 48px; }}
 [data-testid="stButton"] button p, [data-testid="stFormSubmitButton"] button p {{ font-size: 16px; font-weight: 700; }}
 input, textarea {{ font-size: 16px !important; }}
-[data-testid="stTimeInput"] [role="group"], [data-testid="stDateInput"] [role="group"],
-[data-testid="stTimeInput"] div:has([role="group"]), [data-testid="stDateInput"] div:has([role="group"]),
+[data-testid="stDateInput"] [role="group"], [data-testid="stDateInput"] div:has([role="group"]),
 [data-testid="stNumberInputContainer"] {{ min-height: 48px; height: auto; align-items: center; }}
-[role="spinbutton"] {{ font-size: 16px !important; }}
+[data-testid="stSelectbox"] div:has([role="combobox"]) {{ min-height: 48px; height: auto; }}
+[role="spinbutton"], [data-testid="stSelectbox"] * {{ font-size: 16px !important; }}
 [data-testid="stDateInput"] button {{ min-width: 44px; min-height: 44px; }}
 /* 좁은 화면에서도 시작·종료 입력칸이 나란히 들어가게 한다 */
 [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{ min-width: 0; }}

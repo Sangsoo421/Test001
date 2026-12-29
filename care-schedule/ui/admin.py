@@ -6,7 +6,7 @@
 import logging
 import re
 from collections.abc import Callable
-from datetime import date
+from datetime import date, time
 
 import streamlit as st
 from sqlalchemy.exc import SQLAlchemyError
@@ -99,10 +99,22 @@ def admin_bar() -> None:
 
 # ── 입력 도구 ───────────────────────────────────────────────────────────
 
+HALF_HOURS = [time(hour, minute) for hour in range(24) for minute in (0, 30)]
+
+
+def _time_select(label: str, value: time, key: str) -> time:
+    """30분 단위로 고른다. 이미 저장된 값이 30분 단위가 아니면 그 값도 목록에 넣어 유지한다."""
+    options = sorted({*HALF_HOURS, value})
+    return st.selectbox(label, options, options.index(value), format_func=lambda t: f"{t:%H:%M}",
+                        filter_mode=None, key=key)
+
+
 def _time_range(label: str, value: TimeRange, key: str) -> TimeRange:
     left, right = st.columns(2, wrap=False)
-    start = left.time_input(f"{label} 시작", value[0], step=60, key=f"{key}_start")
-    end = right.time_input(f"{label} 종료", value[1], step=60, key=f"{key}_end")
+    with left:
+        start = _time_select(f"{label} 시작", value[0], f"{key}_start")
+    with right:
+        end = _time_select(f"{label} 종료", value[1], f"{key}_end")
     return start, end
 
 

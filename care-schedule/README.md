@@ -1,0 +1,111 @@
+# 우리집 돌봄 스케줄
+
+부모와 돌봄 선생님이 근무 일정과 주별 급여 지급 내역을 함께 보는 모바일 웹앱입니다.
+화면은 Streamlit, 데이터는 Supabase(PostgreSQL), 서버는 Render를 씁니다.
+
+![홈, 달력, 관리자모드](docs/screens.png)
+
+## 관리자 사용법
+
+상단 로고를 3초 안에 5번 누르고 PIN을 입력하면 관리자모드가 켜집니다. 새로고침하면 일반모드로 돌아갑니다.
+
+1. **월초**: 달력 탭 아래의 "○월 일정 ○일 만들기"를 누릅니다. 주말과 공휴일은 빠집니다.
+2. **변경이 있을 때**: 날짜를 눌러 시간을 고치거나, 휴무로 설정하거나, 일정을 취소합니다.
+3. **근무 후**: 날짜를 눌러 실제 시간을 확인하고 "근무 완료"를 누릅니다. 완료한 근무만 확정 급여에 들어갑니다.
+4. **주말**: 계좌이체를 한 뒤 "주별 정산"에서 "정산하기"를 누릅니다. 한 주는 월요일~일요일입니다.
+
+잘못 정산했으면 "지급 취소"를 누르고 고친 뒤 다시 정산합니다.
+시급과 기본 근무시간은 아래 표시줄의 "기본 설정"에서 적용 시작일을 정해 바꿉니다.
+
+## 홈 화면에 추가
+
+- **iPhone**: Safari로 접속 → 공유 버튼 → "홈 화면에 추가"
+- **Android**: Chrome으로 접속 → 오른쪽 위 메뉴 → "홈 화면에 추가"
+
+## 환경변수
+
+| 이름 | 내용 |
+|---|---|
+| `DATABASE_URL` | Supabase의 Session pooler 주소 |
+| `ACCESS_PASSWORD_HASH` | 접속 비밀번호의 해시 |
+| `ADMIN_PIN_HASH` | 관리자 PIN(숫자 6자리)의 해시 |
+| `COOKIE_SECRET` | 로그인 쿠키용 무작위 값(32자 이상). Render에서는 자동으로 만들어집니다 |
+
+비밀번호, PIN, DB 주소는 저장소나 채팅에 남기지 마세요.
+
+### 비밀번호와 PIN 해시 만들기
+
+Python이 있는 컴퓨터에서:
+
+```bash
+pip install argon2-cffi
+python scripts/hash_secret.py password
+python scripts/hash_secret.py pin
+```
+
+Python이 없으면 [Google Colab](https://colab.research.google.com)의 새 노트북에서 아래를 실행합니다. 비밀번호와 PIN에 각각 한 번씩 실행하세요.
+
+```python
+!pip -q install argon2-cffi
+from getpass import getpass
+from argon2 import PasswordHasher
+print(PasswordHasher().hash(getpass("입력: ")))
+```
+
+`$argon2id$`로 시작하는 결과 전체를 환경변수에 넣습니다. 비밀번호는 8자 이상, PIN은 숫자 6자리로 정하세요.
+
+바꿀 때도 새 해시를 만들어 Render의 환경변수를 교체하면 됩니다. 접속 비밀번호를 바꾸면 모든 기기에서 다시 로그인해야 합니다.
+
+## Render에 배포
+
+1. Supabase의 `care-schedule` 프로젝트에서 DB 비밀번호를 재설정합니다.
+2. 같은 프로젝트의 **Connect** 버튼에서 **Session pooler** 주소(포트 5432)를 복사하고, 비밀번호 자리에 방금 정한 값을 넣습니다. 비밀번호에 `@`, `/`, `#` 같은 기호가 있으면 주소가 깨지므로 영문과 숫자로만 만드는 것이 편합니다. Direct connection 주소는 Render에서 연결되지 않습니다.
+3. Render에서 **New → Blueprint**를 누르고 이 GitHub 저장소와 브랜치를 고릅니다. 저장소 루트의 `render.yaml`을 읽어 무료 웹 서비스를 만듭니다.
+4. `DATABASE_URL`, `ACCESS_PASSWORD_HASH`, `ADMIN_PIN_HASH`를 입력하고 배포합니다.
+
+테이블은 앱이 시작할 때 자동으로 만들어지고, 기존 데이터는 바뀌지 않습니다.
+
+무료 웹 서비스는 15분간 접속이 없으면 꺼지고, 다음 접속 때 켜지는 데 약 1분이 걸립니다. 데이터는 Supabase에 그대로 있습니다.
+
+## 운영
+
+- **Supabase 일시 정지**: 무료 프로젝트는 7일간 사용이 적으면 멈출 수 있습니다. Supabase 대시보드에서 프로젝트를 열고 복원(Restore) 버튼을 누르세요.
+- **임시공휴일**: 새로 지정된 날은 관리자모드에서 "휴무로 설정"합니다. 달력의 빨간 숫자까지 반영하려면 `requirements.txt`의 `holidays`를 새 버전으로 올려 다시 배포합니다.
+- **백업**: PostgreSQL 도구(17 이상)가 있는 컴퓨터에서 `DATABASE_URL`을 설정한 뒤 실행합니다.
+
+  ```bash
+  pg_dump "$DATABASE_URL" --schema=public --no-owner --no-privileges --data-only -f backup.sql
+  ```
+
+- **복원**: 새 DB에 앱을 한 번 실행해 테이블을 만든 뒤, 초기 행을 비우고 넣습니다. 아래 명령은 그 DB의 기존 데이터를 모두 지웁니다.
+
+  ```bash
+  psql "$DATABASE_URL" -c "TRUNCATE work_days, weekly_payments, day_memos, settings, auth_attempts"
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backup.sql
+  ```
+
+## 로컬 실행
+
+Python 3.13과 PostgreSQL이 필요합니다.
+
+```bash
+cd care-schedule
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+export DATABASE_URL='postgresql://사용자:비밀번호@localhost:5432/care'
+export ACCESS_PASSWORD_HASH='해시'   # $가 들어 있으므로 작은따옴표로 감쌉니다
+export ADMIN_PIN_HASH='해시'
+export COOKIE_SECRET="$(python scripts/hash_secret.py cookie)"
+streamlit run app.py
+```
+
+## 테스트
+
+```bash
+pip install -r requirements-dev.txt
+playwright install chromium
+python -m pytest tests/unit tests/db
+python -m pytest tests/e2e
+```
+
+PostgreSQL이 설치되어 있으면 임시 DB를 자동으로 띄웁니다. 다른 DB를 쓰려면 이름이 `_test`로 끝나는 DB의 주소를 `TEST_DATABASE_URL`에 넣습니다. 테스트는 그 DB의 데이터를 모두 지웁니다.

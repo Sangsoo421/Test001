@@ -1,0 +1,22 @@
+# 우리집 돌봄 스케줄 배포 설정. 비밀 값은 여기 적지 않고 Render 화면에서 입력한다.
+services:
+  - type: web
+    name: care-schedule
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: care-schedule
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run app.py --server.port $PORT --server.address 0.0.0.0
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.18"
+      - key: DATABASE_URL
+        sync: false
+      - key: ACCESS_PASSWORD_HASH
+        sync: false
+      - key: ADMIN_PIN_HASH
+        sync: false
+      - key: COOKIE_SECRET
+        generateValue: true
