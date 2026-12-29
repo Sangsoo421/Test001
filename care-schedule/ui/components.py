@@ -55,6 +55,7 @@ _calendar = st.components.v2.component(
               -webkit-tap-highlight-color: transparent; }}
     #nav {{ display: flex; justify-content: space-between; align-items: center; }}
     #nav button {{ width: 48px; height: 48px; font-size: 26px; background: #F5F7FA; border-radius: 14px; }}
+    #nav button:disabled {{ opacity: .3; cursor: default; }}
     #title {{ font-size: 20px; }}
     #names, #grid {{ display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }}
     #names {{ text-align: center; font-size: 13px; color: {MUTED}; padding: 12px 0 6px; }}
@@ -84,6 +85,8 @@ _calendar = st.components.v2.component(
       const DOUBLE_MS = 450;
       const find = (selector) => parentElement.querySelector(selector), grid = find("#grid");
       find("#title").textContent = data.title;
+      find("#prev").disabled = !data.prev;
+      find("#next").disabled = !data.next;
       find("#prev").onclick = () => setTriggerValue("move", -1);
       find("#next").onclick = () => setTriggerValue("move", 1);
       find("#names").replaceChildren(...data.names.map((name) => {

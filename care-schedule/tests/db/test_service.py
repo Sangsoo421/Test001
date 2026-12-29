@@ -465,3 +465,16 @@ def test_남은_근무를_한꺼번에_완료():
     assert service.settle_week(d("2027-01-11"), TODAY, is_admin=True).amount == sum(before.values())
     with pytest.raises(RuleError, match="정산된"):
         service.complete_week(d("2027-01-11"), is_admin=True)
+
+
+def test_일반모드에서_볼_수_있는_마지막_달():
+    last = lambda value: service.last_open_month(d(value)).isoformat()
+    assert [last(f"2027-01-{n}") for n in ("01", "27", "28", "29", "31")] == [
+        "2027-02-01", "2027-02-01", "2027-03-01", "2027-03-01", "2027-03-01"]
+    assert [last(value) for value in ("2026-12-29", "2026-12-30", "2026-12-31")] == [
+        "2027-01-01", "2027-02-01", "2027-02-01"]
+    service.save_day(d("2027-01-29"), AM, PM, is_admin=True)
+    service.set_day_off(d("2027-01-29"), is_admin=True)  # 휴무는 근무일로 세지 않는다.
+    assert last("2027-01-27") == "2027-03-01"
+    service.save_day(d("2027-01-30"), AM, PM, is_admin=True)  # 근무하는 토요일은 센다.
+    assert (last("2027-01-27"), last("2027-01-28")) == ("2027-02-01", "2027-03-01")

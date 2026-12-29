@@ -159,6 +159,19 @@ def get_payments(start: date, end: date) -> dict[date, Payment]:
     return _between(_read().payments, start, end)
 
 
+def last_open_month(today: date) -> date:
+    """일반모드에서 볼 수 있는 마지막 달. 다음 달까지이고, 이번 달의 끝에서 두 번째 근무일부터는 다다음 달까지다."""
+    start, end = payroll.month_range(today.year, today.month)
+    days, versions, holidays = get_days(start, end), get_settings(), holidays_between(start, end)
+    working = [
+        day for day in payroll.date_span(start, end)
+        if (days[day].status != OFF if day in days
+            else payroll.is_default_workday(day, settings_for(day, versions), day in holidays))
+    ]
+    near_end = bool(working) and today >= working[-2:][0]
+    return payroll.add_months(start, 2 if near_end else 1)
+
+
 def get_memos(start: date, end: date) -> dict[date, str]:
     return _between(_read().memos, start, end)
 

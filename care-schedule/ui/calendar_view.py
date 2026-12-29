@@ -25,13 +25,18 @@ def _on_calendar_change() -> None:
     if event.get("triple"):
         state.cal_day = state.cal_triple = date.fromisoformat(event["triple"])
     if event.get("move") in (-1, 1):
-        month = state.cal_month
-        index = month.year * 12 + month.month - 1 + event["move"]
-        moved = date(index // 12, index % 12 + 1, 1)
-        if FIRST_MONTH <= moved <= LAST_MONTH:
-            today = today_kst()
+        moved, today = payroll.add_months(state.cal_month, event["move"]), today_kst()
+        first, last = _month_limits(today)
+        if first <= moved <= last:
             state.cal_month = moved
             state.cal_day = today if today.replace(day=1) == moved else None
+
+
+def _month_limits(today: date) -> tuple[date, date]:
+    """볼 수 있는 첫 달과 마지막 달. 일반모드는 이번 달부터 앞으로의 일정만 보여준다."""
+    if admin.is_admin():
+        return FIRST_MONTH, LAST_MONTH
+    return today.replace(day=1), service.last_open_month(today)
 
 
 def show_today() -> None:
@@ -45,6 +50,9 @@ def show_today() -> None:
 def render() -> None:
     today = today_kst()
     if st.session_state.get("cal_opened") != today:  # 처음 열었거나, 켜 둔 채로 날짜가 바뀌었을 때
+        show_today()
+    first, last = _month_limits(today)
+    if not first <= st.session_state.cal_month <= last:  # 관리자모드에서 다른 달을 보다가 종료했을 때
         show_today()
     month: date = st.session_state.cal_month
     selected: date | None = st.session_state.cal_day
@@ -60,6 +68,7 @@ def render() -> None:
 
     calendar_grid({
         "admin": admin.is_admin(),
+        "prev": month > first, "next": month < last,
         "title": f"{month.year}년 {month.month}월",
         "names": [WEEKDAYS[-1], *WEEKDAYS[:-1]],  # 일요일부터
         "cells": [None] * (start.isoweekday() % 7) + [

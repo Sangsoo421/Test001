@@ -124,10 +124,6 @@ def test_E4_E5_E6_달력_표시(page, server, db):
     expect(card(page, "month")).to_contain_text(f"{expected:,}원")
     expect(card(page, "month")).to_contain_text(f"{confirmed:,}원")
 
-    page.get_by_label("이전 달").tap()
-    expect(page.locator("#title")).to_have_text("2026년 12월")
-    page.get_by_label("다음 달").tap()
-    expect(page.locator("#title")).to_have_text("2027년 1월")
     page.get_by_label("다음 달").tap()
     expect(page.locator("#title")).to_have_text("2027년 2월")
     expect(cell(page, "2027-02-09")).to_have_attribute("aria-label", re.compile("설날 대체"))
@@ -693,4 +689,38 @@ def test_E31_세_번_눌러_완료_되돌리기(page, server, db):
     expect(dialog).to_contain_text("지급 취소")
     shot(page, "cannot_change_paid")
     has_state(page, "2027-01-05", "paid")
+    assert page.browser_errors == []
+
+
+@pytest.mark.parametrize("last", [
+    pytest.param("2027년 2월", marks=pytest.mark.now("2027-01-27T10:00:00"), id="평소"),
+    pytest.param("2027년 3월", marks=pytest.mark.now("2027-01-28T00:00:00"), id="끝에서_두번째_근무일"),
+    pytest.param("2027년 3월", marks=pytest.mark.now("2027-01-31T10:00:00"), id="마지막_근무일_뒤_주말"),
+])
+def test_E32_일반모드에서_볼_수_있는_달(page, server, db, last):
+    seed(db)
+    open_app(page, server)
+    calendar(page)
+    title, before, after = page.locator("#title"), page.get_by_label("이전 달"), page.get_by_label("다음 달")
+    expect(title).to_have_text("2027년 1월")
+    expect(before).to_be_disabled()
+    for month in ("2027년 2월", "2027년 3월"):
+        after.tap()
+        expect(title).to_have_text(month)
+        expect(before).to_be_enabled()
+        if month == last:
+            break
+        expect(after).to_be_enabled()
+    expect(after).to_be_disabled()
+    shot(page, "last_month")
+
+    enter_admin(page)  # 관리자모드는 제한이 없다.
+    page.get_by_role("tab", name="홈").tap()
+    calendar(page)
+    for month in ("2026년 12월", "2026년 11월"):
+        before.tap()
+        expect(title).to_have_text(month)
+    button(page, "종료").tap()
+    expect(title).to_have_text("2027년 1월")  # 볼 수 없는 달에서 종료하면 이번 달로 온다.
+    expect(before).to_be_disabled()
     assert page.browser_errors == []
