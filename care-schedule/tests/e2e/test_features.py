@@ -1,6 +1,7 @@
 """기능별 브라우저 테스트. 표시가 없으면 오늘은 2027-01-15(금)."""
 
 import re
+import time as time_module
 from datetime import date, time
 
 import pytest
@@ -179,8 +180,7 @@ def test_E7_E8_E9_관리자_진입(page, server, db):
     button(page, "확인").tap()
     expect(button(page, "종료")).to_be_visible()
 
-    page.reload()
-    expect(card(page, "next")).to_be_visible()
+    button(page, "종료").tap()
     expect(button(page, "종료")).to_have_count(0)
 
 
@@ -777,4 +777,57 @@ def test_E33_지급_예정_급여가_쌓임(page, server, db):
 
     page.get_by_label("다음 달").tap()  # 다른 달에는 나오지 않는다.
     expect(names).to_have_text(["예상 근무", "확정 근무", "지급된 급여"])
+    assert page.browser_errors == []
+
+
+def test_E34_기기에서_관리자모드_유지(page, server, db):
+    seed(db)
+    open_app(page, server)
+    cookies = lambda: {c["name"]: c for c in page.context.cookies()}
+    assert "care_admin" not in cookies()
+    with page.expect_response("**/session/remember") as answer:
+        enter_admin(page)
+    assert answer.value.status == 204
+    cookie = cookies()["care_admin"]
+    assert cookie["httpOnly"] and cookie["sameSite"] == "Lax" and cookie["expires"] > time_module.time() + 399 * 86400
+    assert PIN not in cookie["value"] and "care_admin" not in page.evaluate("document.cookie")
+
+    page.reload()  # 새로고침
+    expect(button(page, "종료")).to_be_visible()
+    server.stop()
+    server.start()  # 서버가 잠들었다 깨거나 새로 배포된 뒤
+    page.goto(server.url)
+    expect(button(page, "종료")).to_be_visible()
+    calendar(page)
+    pick(page, "2027-01-14", "1월 14일 (목)")
+    button(page, "근무 완료").tap()  # 저장도 된다.
+    has_state(page, "2027-01-14", "completed")
+
+    other = page.context.browser.new_context()  # 다른 기기는 그대로 일반모드다.
+    guest = other.new_page()
+    guest.goto(server.url)
+    expect(card(guest, "next")).to_be_visible()
+    expect(button(guest, "종료")).to_have_count(0)
+    body, _, signature = cookie["value"].rpartition(".")
+    for fake in ("1", "9999999999.a.b", f"9{body}.{signature}", f"{body}.{'0' * 64}", "가"):  # 고친 표식은 통하지 않는다.
+        assert other.request.post(f"{server.url}/session/remember", data=fake).status == 403
+        if fake.isascii():
+            other.add_cookies([{"name": "care_admin", "value": fake, "url": server.url}])
+            guest.reload()
+            expect(card(guest, "next")).to_be_visible()
+            expect(button(guest, "종료")).to_have_count(0)
+    assert other.request.post(f"{server.url}/session/remember", data=cookie["value"]).status == 403
+    other.close()
+
+    with page.expect_response("**/session/forget"):
+        button(page, "종료").tap()
+    expect(button(page, "종료")).to_have_count(0)
+    assert "care_admin" not in cookies()
+    page.reload()
+    expect(card(page, "next")).to_be_visible()
+    expect(button(page, "종료")).to_have_count(0)
+    enter_admin(page)  # 다시 켜면 다시 기억한다.
+    page.wait_for_timeout(500)
+    page.reload()
+    expect(button(page, "종료")).to_be_visible()
     assert page.browser_errors == []

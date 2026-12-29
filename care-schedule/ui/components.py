@@ -302,3 +302,23 @@ def date_pick(label: str, today: date, last: date, key: str) -> date:
         "holidays": {day.isoformat(): name for day, name in holidays_between(first, last).items()},
     }).value
     return date.fromisoformat(picked)
+
+
+_device = st.components.v2.component(
+    "care_device",
+    html="<span></span>",
+    js="""
+    let done = null;  // 화면이 다시 그려져도 같은 일은 한 번만 한다.
+    export default function ({ data }) {
+      if (done === data.id) return;
+      done = data.id;
+      fetch(data.ticket ? "/session/remember" : "/session/forget",
+            { method: "POST", body: data.ticket, credentials: "same-origin", keepalive: true }).catch(() => {});
+    }
+    """,
+)
+
+
+def device_sync(ticket: str) -> None:
+    """표식이 있으면 이 기기를 기억하고, 비어 있으면 기억한 것을 지운다."""
+    _device(key="device", data={"id": ticket or "forget", "ticket": ticket})

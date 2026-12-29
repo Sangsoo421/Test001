@@ -517,3 +517,20 @@ def test_지급_예정_급여():
     assert service.next_payment() == (d("2027-01-22"), 0)  # 근무가 없는 1/11 주는 건너뛴다.
     service.cancel_payment(payment.id, is_admin=True)
     assert service.next_payment() == (friday, 156000)
+
+
+def test_기기_표식(monkeypatch):
+    token, ticket = auth.issue_device_token(), auth.issue_ticket()
+    assert auth.is_known_device(token) and auth.is_valid_ticket(ticket)
+    assert not auth.is_known_device(ticket) and not auth.is_valid_ticket(token)  # 서로 바꿔 쓸 수 없다.
+    for bad in ("", ".", "..", "가.나.다", token[:-1], token + "0", "9" + token):
+        assert not auth.is_known_device(bad)
+    now = auth.time.time()
+    monkeypatch.setattr(auth.time, "time", lambda: now + 61)
+    assert auth.is_known_device(token) and not auth.is_valid_ticket(ticket)
+    monkeypatch.setattr(auth.time, "time", lambda: now + auth.REMEMBER_SECONDS + 1)
+    assert not auth.is_known_device(token)
+    monkeypatch.undo()
+    config = replace(auth.get_config(), admin_pin_hash="$argon2id$other")
+    monkeypatch.setattr(auth, "get_config", lambda: config)
+    assert not auth.is_known_device(token)  # PIN을 바꾸면 모든 기기에서 풀린다.

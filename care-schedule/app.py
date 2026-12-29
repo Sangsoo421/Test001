@@ -16,7 +16,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from core import service
+from core import auth, service
 from core.clock import today_kst
 from core.config import get_config
 from core.db import init_db
@@ -51,6 +51,26 @@ async def old_login(_request: Request) -> Response:
     return RedirectResponse("/", 303)
 
 
+def _remember(response: Response) -> None:
+    response.set_cookie(auth.COOKIE, auth.issue_device_token(), max_age=auth.REMEMBER_SECONDS,
+                        httponly=True, samesite="lax", secure=not get_config().is_test)
+
+
+async def remember_device(request: Request) -> Response:
+    """방금 PIN을 맞힌 화면이 보낸 표식을 확인하고, 이 기기를 기억하는 쿠키를 준다."""
+    if not auth.is_valid_ticket((await request.body())[:200].decode("ascii", "ignore")):
+        return Response(status_code=403)
+    response = Response(status_code=204)
+    _remember(response)
+    return response
+
+
+async def forget_device(_request: Request) -> Response:
+    response = Response(status_code=204)
+    response.delete_cookie(auth.COOKIE)
+    return response
+
+
 def customize_html(html: bytes) -> bytes:
     """Streamlit 첫 화면에 앱 이름, 아이콘, 홈 화면 추가 정보, 버튼 대기 표시를 넣는다."""
     page = html.decode("utf-8")
@@ -61,7 +81,7 @@ def customize_html(html: bytes) -> bytes:
 
 
 class FrontPage:
-    """첫 화면(/)의 HTML에 앱 정보를 넣는다."""
+    """첫 화면(/)의 HTML에 앱 정보를 넣고, 기억한 기기의 기간을 연장한다."""
 
     def __init__(self, app) -> None:
         self.app = app
@@ -88,6 +108,10 @@ class FrontPage:
             drop = (b"content-length", b"etag", b"last-modified", b"cache-control")
             headers = [h for h in start["headers"] if h[0].lower() not in drop]
             headers += [(b"content-length", str(len(body)).encode()), (b"cache-control", b"no-store")]
+            if auth.is_known_device(Request(scope).cookies.get(auth.COOKIE, "")):  # 쓰는 동안은 기간을 연장한다.
+                renewed = Response()
+                _remember(renewed)
+                headers += [h for h in renewed.raw_headers if h[0] == b"set-cookie"]
             await send({**start, "headers": headers})
             await send({"type": "http.response.body", "body": body})
 
@@ -125,6 +149,8 @@ app = st.App(
     "main.py",
     lifespan=lifespan,
     routes=[Route("/session/login", old_login),
+            Route("/session/remember", remember_device, methods=["POST"]),
+            Route("/session/forget", forget_device, methods=["POST"]),
             Route("/manifest.webmanifest", manifest)],
     middleware=[Middleware(FrontPage)],
 )

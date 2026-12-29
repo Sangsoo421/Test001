@@ -16,7 +16,7 @@ from core.clock import today_kst
 from core.payroll import COMPLETED, OFF, PAID, SCHEDULED, Settings, TimeRange, WorkDay
 from core.service import RuleError
 from ui import style
-from ui.components import date_pick, pin_input
+from ui.components import date_pick, device_sync, pin_input
 from ui.text import WEEKDAYS, day_text, hours_text, lines, period_text, range_text, won
 
 
@@ -73,6 +73,7 @@ def _check_pin(pin: str) -> str:
         return "확인하지 못했어요. 잠시 후 다시 시도해 주세요."
     if result.ok:
         st.session_state.is_admin = True
+        st.session_state.device_task = auth.issue_ticket()
         st.session_state.flash = "관리자모드를 시작했어요."
     return result.message
 
@@ -90,10 +91,26 @@ def _pin_dialog() -> None:
     pin_input(st.session_state.get("pin_tries", 0), _on_pin_submit)
     if st.session_state.pin_error:
         st.error(lines(st.session_state.pin_error))
+    st.caption(lines("한 번 입력하면 이 기기에서 계속 유지돼요. 그만 쓰려면 '종료'를 눌러 주세요."))
 
 
 def _exit_admin() -> None:
     st.session_state.is_admin = False
+    st.session_state.device_task = ""  # 이 기기에서 기억한 것도 지운다.
+
+
+def restore_device() -> None:
+    """전에 PIN을 맞힌 기기면 화면을 열 때 바로 관리자모드로 시작한다."""
+    if auth.is_known_device(st.context.cookies.get(auth.COOKIE, "")):
+        st.session_state.is_admin = True
+
+
+def sync_device() -> None:
+    """관리자모드를 시작하거나 종료했으면 이 기기의 쿠키에 반영한다."""
+    task = st.session_state.get("device_task")
+    if task is not None:
+        with st.container(key="device_sync"):
+            device_sync(task)
 
 
 def admin_bar() -> None:

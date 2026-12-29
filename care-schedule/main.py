@@ -16,6 +16,7 @@ st.set_page_config(page_title="선우네 돌봄 스케쥴", page_icon="static/ic
 style.apply()
 if "opened" not in st.session_state:  # 화면을 새로 열거나 새로고침하면 항상 최신 데이터를 보여준다.
     st.session_state.opened = True
+    admin.restore_device()
     service.refresh()
 
 try:
@@ -31,6 +32,7 @@ try:
     if calendar_tab.open:
         with calendar_tab:
             calendar_view.render()
+    admin.sync_device()
 except SQLAlchemyError:
     logging.getLogger("care").exception("DB 오류")
     st.error(lines("데이터를 불러오지 못했어요. 잠시 후 새로고침해 주세요."))
