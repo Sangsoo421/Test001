@@ -11,7 +11,7 @@ from sqlalchemy import text
 from core.db import WRITE_LOCK_KEY
 from tests.conftest import PIN
 from tests.e2e.test_layout import SEED
-from tests.e2e.test_smoke import button, cell, pick, shot, tap_logo
+from tests.e2e.test_smoke import SHOTS, button, cell, pick, shot, tap_logo
 
 
 def open_app(page, server):
@@ -897,6 +897,12 @@ def test_E36_두_달에_걸친_주는_지급일이_있는_달에만(page, server
         idle(page)
 
     assert shown() == ["2026-12-28", "2027-01-11", "2027-01-18", "2027-01-25"]  # 1/4 주는 정산 완료
+    color = "e => getComputedStyle(e).backgroundColor"
+    settle = weeks.nth(1).get_by_role("button", name="정산하기")
+    assert card(page, "settle").evaluate(color) == cell(page, "2027-01-11").evaluate(color)
+    assert weeks.nth(1).evaluate(color) == "rgb(255, 255, 255)"
+    assert settle.evaluate(color) == cell(page, "2027-01-11").locator(".hours").evaluate(color)
+    card(page, "settle").screenshot(path=SHOTS / "settle_box.png")
     go("2027년 2월")
     assert shown() == ["2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"]
     go("2027년 3월")

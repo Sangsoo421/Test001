@@ -56,7 +56,9 @@ GLOBAL_CSS = f"""<style>
   box-shadow: 0 2px 10px rgba(31, 41, 51, .05);
 }}
 .st-key-card_today {{ background: #F3F8FF; border-color: #D5E5FF; }}
-[class*="st-key-week_"] {{ border-radius: 12px; }}
+/* 주별 정산: 바깥은 달력의 근무 완료 색, 안의 주별 상자는 흰색, 버튼은 완료일 동그라미 색 */
+.st-key-card_settle {{ background: {STATE_COLORS[COMPLETED][1]}; border-color: #BFE6CD; }}
+[class*="st-key-week_"] {{ border-radius: 12px; background: #fff; border-color: #CBE9D6; }}
 [data-testid="stHtml"] h3 {{ font-size: 17px; font-weight: 700; margin: 0; padding: 0; line-height: 1.4; }}
 
 /* 버튼과 입력창 */
@@ -95,6 +97,8 @@ button[aria-busy="true"]::after {{
 .st-key-admin_bar button[aria-busy="true"]::before {{ left: calc(50% - 9px); }}
 .st-key-admin_bar button[aria-busy="true"]::after {{ content: none; }}
 @keyframes busy-spin {{ to {{ transform: rotate(360deg); }} }}
+[class*="st-key-settle_"] button:not(:disabled) {{ background: {HOURS_DONE}; border-color: {HOURS_DONE}; color: #fff; }}
+[class*="st-key-settle_"] button:not(:disabled):is(:hover, :active) {{ background: #0B3A1D; border-color: #0B3A1D; }}
 /* 되돌리기 어려운 동작 */
 [class*="st-key-edit_"][class*="_cancel"] button, [class*="st-key-unpay_"] button {{
   color: {HOLIDAY}; border-color: #F3C6C6; background: #FFF7F7;
