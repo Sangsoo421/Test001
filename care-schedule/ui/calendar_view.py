@@ -8,9 +8,9 @@ from core import payroll, service
 from core.clock import today_kst
 from core.holidays_kr import holidays_between
 from core.payroll import COMPLETED, NONE, OFF, PAID, SCHEDULED, Settings, WorkDay
-from ui import admin
+from ui import admin, style
 from ui.components import calendar_grid
-from ui.text import STATE_LABELS, WEEKDAYS, day_text, extra_text, minutes_text, range_text, won
+from ui.text import STATE_LABELS, WEEKDAYS, day_text, minutes_text, short_minutes, won
 
 FIRST_MONTH, LAST_MONTH = date(2020, 1, 1), date(2099, 12, 1)
 
@@ -53,7 +53,7 @@ def render() -> None:
             for day in payroll.date_span(start, end)
         ],
     }, _on_calendar_change)
-    st.caption("🔵 근무 예정 · 🟢 완료·미지급 · 🟣 지급 완료 · ⚪ 휴무 · 🔴 공휴일 날짜")
+    _legend()
 
     with st.container(border=True, key="card_day"):
         if selected is None:
@@ -64,12 +64,20 @@ def render() -> None:
 
     total = payroll.totals(days.values())
     with st.container(border=True, key="card_month"):
-        st.subheader(f"{month.month}월 합계")
-        st.write(f"예상 {total.expected_days}일 · {minutes_text(total.expected_minutes)} · **{won(total.expected_pay)}**")
-        st.write(f"확정 {total.confirmed_days}일 · {minutes_text(total.confirmed_minutes)} · **{won(total.confirmed_pay)}**")
+        st.html(style.head(f"{month.month}월 합계") + style.facts([
+            ("예상 근무", f"{total.expected_days}일 · {minutes_text(total.expected_minutes)}", False),
+            ("예상 급여", won(total.expected_pay), True),
+            ("확정 근무", f"{total.confirmed_days}일 · {minutes_text(total.confirmed_minutes)}", False),
+            ("확정 급여", won(total.confirmed_pay), True),
+        ]))
 
     if admin.is_admin():
         admin.month_tools(month)
+
+
+def _legend() -> None:
+    chips = "".join(f'<span class="{state}">{STATE_LABELS[state]}</span>' for state in (SCHEDULED, COMPLETED, PAID, OFF))
+    st.html(f'<div class="legend">{chips}<span class="holiday-name">빨간 숫자: 공휴일</span></div>')
 
 
 def _cell(day: date, record: WorkDay | None, state: str, holiday: str | None, today: date,
@@ -79,8 +87,7 @@ def _cell(day: date, record: WorkDay | None, state: str, holiday: str | None, to
         hours = "휴무"
     elif record:
         spoken = minutes_text(record.minutes)
-        whole, rest = divmod(record.minutes, 60)
-        hours = f"{whole}:{rest:02}" if rest else f"{whole}시간"
+        hours = short_minutes(record.minutes)
     label = [f"{day.month}월 {day.day}일 {WEEKDAYS[day.weekday()]}요일", holiday, STATE_LABELS[state], spoken]
     return {
         "date": day.isoformat(), "day": day.day, "state": state, "hours": hours,
@@ -90,23 +97,19 @@ def _cell(day: date, record: WorkDay | None, state: str, holiday: str | None, to
 
 
 def _detail(day: date, record: WorkDay | None, state: str, holiday: str | None, settings: Settings) -> None:
-    st.subheader(day_text(day))
+    html = style.head(day_text(day), style.badge(state))
     if holiday:
-        st.write(f":red[{holiday}]")
-    st.write(f"**{STATE_LABELS[state]}**")
+        html += style.sub(holiday, "holiday-name")
     if state in (SCHEDULED, COMPLETED, PAID):
-        extra = extra_text(record)
-        st.write(f"오전 {range_text(record.am)}")
-        st.write(f"오후 {range_text(record.pm)}")
-        st.write(f"근무시간 {minutes_text(record.minutes)}" + (f" ({extra})" if extra else ""))
-        label = "예상 급여" if state == SCHEDULED else "급여"
-        st.write(f"{label} **{won(record.pay)}** (시급 {won(record.hourly_wage)})")
-    elif state == NONE:
-        st.write("등록된 일정이 없어요.")
+        html += style.hours(record) + style.facts([
+            ("시급", won(record.hourly_wage), False),
+            ("예상 급여" if state == SCHEDULED else "급여", won(record.pay), True),
+        ])
+    st.html(html)
 
     memo = service.get_memos(day, day).get(day, "")
     if memo:
-        st.write("**메모**")
+        st.html(style.sub("메모"))
         st.text(memo)
     if admin.is_admin():
         admin.day_editor(day, record, state, settings, memo)

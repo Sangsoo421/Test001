@@ -15,6 +15,8 @@ from core import auth, payroll, service
 from core.clock import today_kst
 from core.payroll import COMPLETED, OFF, PAID, Payment, Settings, TimeRange, WorkDay
 from core.service import RuleError
+from ui import style
+from ui.components import pin_input
 from ui.text import WEEKDAYS, day_text, minutes_text, period_text, range_text, won
 
 
@@ -61,10 +63,8 @@ def open_pin_dialog() -> None:
 
 @st.dialog("관리자 인증")
 def _pin_dialog() -> None:
-    with st.form("pin_form", border=False):
-        pin = st.text_input("PIN 6자리", type="password", max_chars=6, autocomplete="off", key="pin")
-        submitted = st.form_submit_button("확인", type="primary", width="stretch")
-    if not submitted:
+    pin = pin_input()
+    if pin is None:
         return
     if not re.fullmatch(r"[0-9]{6}", pin):
         st.error("숫자 6자리를 입력해 주세요.")
@@ -90,7 +90,7 @@ def _exit_admin() -> None:
 def admin_bar() -> None:
     if not is_admin():
         return
-    with st.container(horizontal=True, vertical_alignment="center", border=True, key="admin_bar"):
+    with st.container(horizontal=True, wrap=False, vertical_alignment="center", key="admin_bar"):
         st.write("**관리자모드**")
         if st.button("기본 설정", key="open_settings"):
             _settings_dialog()
@@ -194,7 +194,7 @@ def _memo_editor(day: date, memo: str) -> None:
 
 def month_tools(month: date) -> None:
     with st.container(border=True, key="card_create"):
-        st.subheader("월별 기본 일정")
+        st.html(style.head("월별 기본 일정"))
         count = service.count_creatable(month.year, month.month)
         if count:
             st.write(f"일정이 없는 기본 근무일 {count}일에 예정 일정을 만들어요.")
@@ -209,7 +209,7 @@ def month_tools(month: date) -> None:
     days = service.get_days(first_monday, payroll.week_end(end)).values()
     payments = service.get_payments(first_monday, end)
     with st.container(border=True, key="card_settle"):
-        st.subheader("주별 정산")
+        st.html(style.head("주별 정산"))
         for monday in payroll.date_span(first_monday, end)[::7]:
             week = [d for d in days if payroll.week_start(d.work_date) == monday]
             with st.container(border=True, key=f"week_{monday}"):
@@ -217,10 +217,13 @@ def month_tools(month: date) -> None:
 
 
 def _week_row(monday: date, week: list[WorkDay], payment: Payment | None) -> None:
-    st.write(f"**{period_text(monday, payroll.week_end(monday))}**")
+    period = period_text(monday, payroll.week_end(monday))
     if payment:
-        st.write(f"지급 완료 · {won(payment.amount)} · {minutes_text(payment.total_minutes)}")
-        st.write(f"지급일 {day_text(payment.paid_on)}")
+        st.html(style.head(period, '<span class="badge paid">지급 완료</span>') + style.facts([
+            ("근무시간", minutes_text(payment.total_minutes), False),
+            ("지급일", day_text(payment.paid_on), False),
+            ("지급 금액", won(payment.amount), True),
+        ]))
         if st.button("지급 취소", width="stretch", key=f"unpay_{monday}"):
             _confirm(f"{won(payment.amount)} 지급 완료를 취소할까요? 근무일은 완료(미지급) 상태로 돌아가요.",
                      "지급 취소", lambda: service.cancel_payment(payment.id, is_admin=is_admin()),
@@ -228,12 +231,15 @@ def _week_row(monday: date, week: list[WorkDay], payment: Payment | None) -> Non
         return
 
     total = payroll.totals(week)
-    if total.expected_days:
-        st.write(f"완료 {total.confirmed_days}일 / 전체 {total.expected_days}일 · 확정 {won(total.confirmed_pay)}")
+    rows = [
+        ("완료한 근무", f"{total.confirmed_days}일 / {total.expected_days}일", False),
+        ("확정 급여", won(total.confirmed_pay), True),
+    ] if total.expected_days else []
+    st.html(style.head(period) + style.facts(rows))
     reason = payroll.settle_block_reason(week, payment)
     if reason:
         st.caption(reason)
-    if st.button("정산하기", disabled=reason is not None, width="stretch", key=f"settle_{monday}"):
+    if st.button("정산하기", type="primary", disabled=reason is not None, width="stretch", key=f"settle_{monday}"):
         _settle_dialog(monday, week)
 
 
@@ -241,9 +247,10 @@ def _week_row(monday: date, week: list[WorkDay], payment: Payment | None) -> Non
 def _settle_dialog(monday: date, week: list[WorkDay]) -> None:
     total = payroll.totals(week)
     today = today_kst()
-    st.write(f"**{period_text(monday, payroll.week_end(monday))}**")
-    st.write(f"근무 {total.confirmed_days}일 · {minutes_text(total.confirmed_minutes)}")
-    st.write(f"지급 금액 **{won(total.confirmed_pay)}**")
+    st.html(style.head(period_text(monday, payroll.week_end(monday))) + style.facts([
+        ("근무", f"{total.confirmed_days}일 · {minutes_text(total.confirmed_minutes)}", False),
+        ("지급 금액", won(total.confirmed_pay), True),
+    ]))
     paid_on = st.date_input("지급일", today, max_value=today, format="YYYY-MM-DD", key="paid_on")
     st.caption("계좌이체는 따로 진행하고, 여기서는 지급 완료 기록만 남겨요.")
     if st.button("지급 완료 처리", type="primary", width="stretch", key="confirm_settle"):

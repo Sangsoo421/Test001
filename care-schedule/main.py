@@ -6,11 +6,13 @@ import streamlit as st
 from sqlalchemy.exc import SQLAlchemyError
 
 from core import auth
-from ui import admin, calendar_view, home
+from ui import admin, calendar_view, home, style
 from ui.components import logo
 
-st.set_page_config(page_title="우리집 돌봄 스케줄", page_icon="🗓️", layout="centered",
+st.set_page_config(page_title="우리집 돌봄 스케줄", page_icon="static/icon-192.png", layout="centered",
                    initial_sidebar_state="collapsed")
+
+style.apply()
 
 # 첫 화면을 거치지 않고 WebSocket으로 바로 연결해도 데이터를 볼 수 없게 한다.
 if not auth.is_valid_cookie(st.context.cookies.get(auth.COOKIE_NAME)):

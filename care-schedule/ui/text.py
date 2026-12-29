@@ -19,7 +19,7 @@ def day_text(day: date) -> str:
 
 
 def period_text(start: date, end: date) -> str:
-    return f"{day_text(start)} ~ {day_text(end)}"
+    return f"{start.month}월 {start.day}일 ~ {end.month}월 {end.day}일"
 
 
 def minutes_text(minutes: int) -> str:
@@ -27,6 +27,12 @@ def minutes_text(minutes: int) -> str:
     if not hours:
         return f"{rest}분"
     return f"{hours}시간 {rest}분" if rest else f"{hours}시간"
+
+
+def short_minutes(minutes: int) -> str:
+    """좁은 칸에 쓰는 표시: 6시간, 6:25"""
+    whole, rest = divmod(minutes, 60)
+    return f"{whole}:{rest:02}" if rest else f"{whole}시간"
 
 
 def won(amount: int) -> str:

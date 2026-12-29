@@ -1,12 +1,33 @@
 [server]
 headless = true
+enableStaticServing = true
 
 [browser]
 gatherUsageStats = false
 
 [client]
-toolbarMode = "viewer"
+toolbarMode = "minimal"
 showErrorDetails = "none"
 
 [theme]
 base = "light"
+primaryColor = "#2F62D9"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F7FA"
+textColor = "#1F2933"
+borderColor = "#E4E9F0"
+showWidgetBorder = true
+baseRadius = "12px"
+font = "Pretendard, sans-serif"
+
+[[theme.fontFaces]]
+family = "Pretendard"
+url = "app/static/Pretendard-Regular.subset.woff2"
+weight = "400"
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Pretendard"
+url = "app/static/Pretendard-Bold.subset.woff2"
+weight = "700"
+style = "normal"

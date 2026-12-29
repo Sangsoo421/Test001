@@ -1,13 +1,20 @@
-"""Streamlit 기본 요소로 만들기 어려운 두 가지: 로고 연속 터치, 7열 달력."""
+"""Streamlit 기본 요소로 만들기 어려운 것: 로고 연속 터치, 7열 달력, 숫자 키패드 PIN 입력.
+
+컴포넌트 안에는 화면 공통 CSS가 닿지 않으므로 색을 ui/style.py에서 받아 넣는다.
+"""
 
 import streamlit as st
 
+from ui.style import HOLIDAY, LINE, MUTED, PRIMARY, STATE_CSS, TEXT
+
 _logo = st.components.v2.component(
     "care_logo",
-    html="<button type='button' id='logo'>🗓️ 우리집 돌봄 스케줄</button>",
+    html="<button type='button' id='logo'><img src='/app/static/icon-192.png' alt='' width='32' height='32'>우리집 돌봄 스케줄</button>",
     css="""
-    #logo { border: 0; background: none; padding: 0; min-height: 48px; color: inherit;
-            font: inherit; font-size: 1.25rem; font-weight: 700; touch-action: manipulation; }
+    #logo { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 0;
+            min-height: 48px; color: inherit; font: inherit; font-size: 19px; font-weight: 700;
+            touch-action: manipulation; user-select: none; -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent; }
     """,
     js="""
     const TAPS = 5, WITHIN_MS = 3000;
@@ -38,24 +45,26 @@ _calendar = st.components.v2.component(
     <div id="names" aria-hidden="true"></div>
     <div id="grid"></div>
     """,
-    css="""
-    #nav { display: flex; justify-content: space-between; align-items: center; }
-    #nav button { width: 48px; height: 48px; font-size: 1.5rem; }
-    #names, #grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
-    #names { text-align: center; font-size: 13px; padding: 6px 0; }
-    button { font: inherit; color: inherit; background: #fff; border: 1px solid #ddd; border-radius: 8px;
-             cursor: pointer; touch-action: manipulation; }
-    #grid button { min-width: 0; min-height: 54px; padding: 4px 0; display: flex; flex-direction: column;
-                   align-items: center; justify-content: center; gap: 2px; }
-    #grid .hours { font-size: 11px; white-space: nowrap; min-height: 14px; }
-    #grid .scheduled { background: #E3EEFF; color: #1D4ED8; }
-    #grid .completed { background: #DDF5E6; color: #166534; }
-    #grid .paid { background: #EDE4FF; color: #6D28D9; }
-    #grid .off { background: #F1F3F5; color: #5B6470; }
-    #grid .holiday .num { color: #C81E1E; }
-    #grid .today .num { font-weight: 700; text-decoration: underline; }
-    #grid .today { border: 2px solid currentColor; }
-    #grid [aria-pressed="true"] { outline: 2px solid #1F2933; outline-offset: -1px; }
+    css=f"""
+    button {{ font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation;
+              -webkit-tap-highlight-color: transparent; }}
+    #nav {{ display: flex; justify-content: space-between; align-items: center; }}
+    #nav button {{ width: 48px; height: 48px; font-size: 26px; background: #F5F7FA; border-radius: 14px; }}
+    #title {{ font-size: 20px; }}
+    #names, #grid {{ display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }}
+    #names {{ text-align: center; font-size: 13px; color: {MUTED}; padding: 12px 0 6px; }}
+    #grid button {{ min-width: 0; min-height: 56px; padding: 0; border-radius: 12px; display: flex;
+                    flex-direction: column; align-items: center; justify-content: center; gap: 1px; }}
+    #grid .num {{ font-size: 16px; }}
+    #grid .hours {{ font-size: 11px; white-space: nowrap; min-height: 15px; }}
+    {STATE_CSS}
+    #grid .none {{ box-shadow: inset 0 0 0 1px {LINE}; }}
+    #grid .holiday .num {{ color: {HOLIDAY}; }}
+    /* 오늘은 색 테두리, 선택한 날은 바깥쪽 진한 테두리 */
+    #grid .today {{ box-shadow: inset 0 0 0 2px {PRIMARY}; }}
+    #grid .today .num {{ font-weight: 700; }}
+    #grid [aria-pressed="true"] {{ outline: 2px solid {TEXT}; outline-offset: 1px; }}
+    #grid button:focus-visible, #nav button:focus-visible {{ outline: 3px solid {PRIMARY}; }}
     """,
     js="""
     export default function ({ parentElement, data, setTriggerValue }) {
@@ -90,6 +99,37 @@ _calendar = st.components.v2.component(
 )
 
 
+_pin = st.components.v2.component(
+    "care_pin",
+    html="""
+    <form>
+      <label for="pin">PIN 6자리</label>
+      <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
+      <button type="submit">확인</button>
+    </form>
+    """,
+    css=f"""
+    label {{ font-size: 14px; }}
+    input, button {{ display: block; width: 100%; box-sizing: border-box; min-height: 52px; border-radius: 12px;
+                     font: inherit; font-size: 16px; }}
+    input {{ margin: 6px 0 12px; border: 1px solid #C9D2DE; text-align: center; font-size: 24px;
+             letter-spacing: 8px; color: {TEXT}; background: #fff; }}
+    button {{ border: 0; background: {PRIMARY}; color: #fff; font-weight: 700; }}
+    """,
+    js="""
+    export default function ({ parentElement, setTriggerValue }) {
+      const input = parentElement.querySelector("#pin");
+      parentElement.querySelector("form").onsubmit = (event) => {
+        event.preventDefault();
+        setTriggerValue("submit", input.value);
+        input.value = "";
+        input.focus();
+      };
+    }
+    """,
+)
+
+
 def logo() -> bool:
     """3초 안에 5번 눌렀을 때만 True."""
     return bool(_logo(key="logo", on_unlock_change=lambda: None).unlock)
@@ -98,3 +138,8 @@ def logo() -> bool:
 def calendar_grid(data: dict, on_change) -> None:
     """날짜를 고르거나 달을 옮기면 on_change가 st.session_state["calendar"]의 pick, move를 읽는다."""
     _calendar(key="calendar", data=data, on_pick_change=on_change, on_move_change=on_change)
+
+
+def pin_input() -> str | None:
+    """확인을 눌렀을 때만 입력값을 돌려준다. 값은 세션에 남지 않는다."""
+    return _pin(key="pin", on_submit_change=lambda: None).submit

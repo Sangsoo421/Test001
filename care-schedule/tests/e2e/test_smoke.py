@@ -32,6 +32,8 @@ def tap_logo(page, times=5):
 def pick(page, day, title):
     cell(page, day).tap()
     expect(page.locator(".st-key-card_day").get_by_role("heading", name=title)).to_be_visible()
+    # 이전 날짜의 입력창이 남아 있지 않게 다 그려질 때까지 기다린다.
+    expect(page.locator("[data-testid=stApp][data-test-script-state=notRunning]")).to_be_visible()
 
 
 def no_side_scroll(page):
