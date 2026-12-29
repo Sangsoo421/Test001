@@ -66,7 +66,8 @@ def render() -> None:
     }, _on_calendar_change)
     doubled = st.session_state.pop("cal_double", None)
     if doubled:
-        admin.toggle_off_by_double_tap(doubled, days.get(doubled))
+        rest = not payroll.is_default_workday(doubled, service.settings_for(doubled, versions), doubled in holidays)
+        admin.toggle_work_by_double_tap(doubled, days.get(doubled), rest)
     _legend()
 
     if selected:
@@ -99,10 +100,11 @@ def _cell(day: date, record: WorkDay | None, state: str, holiday: str | None, to
     if record and not off:
         spoken = minutes_text(record.minutes)
         hours = short_hours(record.minutes)
+    # 근무하는 공휴일은 다른 근무일과 똑같이 보이도록 숫자를 빨갛게 하지 않는다.
     label = [f"{day.month}월 {day.day}일 {WEEKDAYS[day.weekday()]}요일", holiday, STATE_LABELS[state], spoken]
     return {
         "date": day.isoformat(), "day": day.day, "state": state, "hours": hours, "note": "휴무" if off else "",
-        "holiday": holiday is not None, "today": day == today, "selected": day == selected,
+        "holiday": holiday is not None and not hours, "today": day == today, "selected": day == selected,
         "label": ", ".join(filter(None, label)),
     }
 

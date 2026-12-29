@@ -314,11 +314,11 @@ def complete_week(week_start: date, *, is_admin: bool) -> int:
 
 
 def restore_day(day: date, *, is_admin: bool) -> None:
-    """휴무로 지정한 날을 기본 시간의 근무 예정으로 되돌린다."""
+    """휴무로 지정했거나 일정이 없는 날(주말, 공휴일 포함)을 기본 시간의 근무 예정으로 만든다."""
     with _writing(is_admin) as tx:
         current = _get_unpaid(tx.data, day)
-        if current is None or current.status != OFF:
-            raise RuleError("휴무로 지정한 날이 아니에요.")
+        if current is not None and current.status != OFF:
+            raise RuleError("이미 근무가 등록된 날이에요.")
         settings = settings_for(day, tx.data.settings)
         _put_working_day(tx, day, settings.am, settings.pm, SCHEDULED)
 

@@ -373,10 +373,41 @@ def test_E22_두_번_눌러_휴무(page, server, db):
     expect(cell(page, "2027-01-21")).to_contain_text("6")
     assert rows(db, "SELECT am_start, am_end, pm_start, pm_end FROM work_days WHERE work_date = '2027-01-21'") == [
         (time(6, 30), time(9, 30), time(15, 30), time(18, 30))]
-    double("2027-01-23")  # 원래 쉬는 토요일은 그대로다.
-    expect(card(page, "day")).to_contain_text("1월 23일 (토)")
+    dialog = page.get_by_role("dialog")
+    look = """e => [e, e.querySelector('.num'), e.querySelector('.hours')].map(
+        x => x && [getComputedStyle(x).color, getComputedStyle(x).backgroundColor])"""
+    usual = cell(page, "2027-01-22").evaluate(look)
+    for day in ("2027-01-23", "2027-01-24"):  # 토요일, 일요일
+        double(day)
+        has_state(page, day, "scheduled")
+        idle(page)
+        page.wait_for_timeout(300)
+        assert cell(page, day).evaluate(look) == usual
+        assert rows(db, f"SELECT am_start, pm_end, hourly_wage FROM work_days WHERE work_date = '{day}'") == [
+            (time(6, 30), time(18, 30), 13000)]
+        double(day)  # 다시 두 번 누르면 "휴무" 글자 없이 원래 쉬는 날로 돌아간다.
+        has_state(page, day, "off")
+        expect(cell(page, day)).not_to_contain_text("휴무")
+        assert rows(db, f"SELECT count(*) FROM work_days WHERE work_date = '{day}'") == [(0,)]
+    double("2027-01-09")  # 정산된 주의 토요일
+    expect(dialog).to_contain_text("이미 정산된 주")
+    dialog.get_by_role("button", name="확인").tap()
+    expect(dialog).to_have_count(0)
+
     idle(page)
-    assert rows(db, "SELECT count(*) FROM work_days WHERE work_date = '2027-01-23'") == [(0,)]
+    page.get_by_label("다음 달").tap()
+    expect(page.locator("#title")).to_have_text("2027년 2월")
+    double("2027-02-09")  # 평일 공휴일(대체공휴일)
+    has_state(page, "2027-02-09", "scheduled")
+    idle(page)
+    page.wait_for_timeout(300)
+    assert cell(page, "2027-02-09").evaluate(look) == usual
+    shot(page, "holiday_work")
+    double("2027-02-09")
+    has_state(page, "2027-02-09", "off")
+    assert cell(page, "2027-02-09").evaluate("e => getComputedStyle(e.querySelector('.num')).color") == "rgb(200, 30, 30)"
+    page.get_by_label("이전 달").tap()
+    expect(page.locator("#title")).to_have_text("2027년 1월")
 
     dialog = page.get_by_role("dialog")
     for day, state, message in (("2027-01-12", "completed", "근무 완료된 날"), ("2027-01-05", "paid", "급여 지급까지 끝난 날")):
