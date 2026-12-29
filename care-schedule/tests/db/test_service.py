@@ -294,6 +294,7 @@ def test_D14_관리자가_아니면_모든_저장_거부():
         "save_day": lambda a: service.save_day(target, AM, PM, is_admin=a),
         "complete_day": lambda a: service.complete_day(target, AM, PM, is_admin=a),
         "reopen_day": lambda a: service.reopen_day(target, is_admin=a),
+        "restore_day": lambda a: service.restore_day(target, is_admin=a),
         "set_day_off": lambda a: service.set_day_off(target, is_admin=a),
         "cancel_day": lambda a: service.cancel_day(target, is_admin=a),
         "save_memo": lambda a: service.save_memo(target, "메모", is_admin=a),
@@ -388,3 +389,21 @@ def test_기억해_둔_데이터는_저장하면_바로_바뀜():
     assert day(target).status == SCHEDULED
     service.refresh()  # 화면을 새로 열면 불린다.
     assert day(target) is None
+
+
+def test_휴무를_근무_예정으로_되돌리기():
+    target = d("2027-01-14")
+    service.save_day(target, AM, (time(16, 0), time(18, 0)), is_admin=True)
+    with pytest.raises(service.RuleError):  # 휴무가 아니면 시간을 덮어쓰지 않는다.
+        service.restore_day(target, is_admin=True)
+    assert day(target).pm == (time(16, 0), time(18, 0))
+    service.set_day_off(target, is_admin=True)
+    service.restore_day(target, is_admin=True)
+    assert (day(target).status, day(target).am, day(target).pm) == (SCHEDULED, AM, PM)
+    assert (day(target).minutes, day(target).extra_minutes, day(target).hourly_wage) == (360, 0, 13000)
+
+    service.set_day_off(target, is_admin=True)
+    complete("2027-01-12")
+    service.settle_week(d("2027-01-11"), TODAY, is_admin=True)
+    with pytest.raises(service.RuleError):  # 정산된 주
+        service.restore_day(target, is_admin=True)

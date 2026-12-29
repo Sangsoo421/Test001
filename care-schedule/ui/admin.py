@@ -167,23 +167,29 @@ def day_editor(day: date, record: WorkDay | None, state: str, settings: Settings
         _schedule_editor(day, record, settings)
 
 
-@st.dialog("휴무로 바꿀 수 없어요")
-def _cannot_off_dialog(message: str) -> None:
+@st.dialog("지금은 바꿀 수 없어요")
+def _cannot_change_dialog(message: str) -> None:
     st.write(message)
-    if st.button("확인", type="primary", width="stretch", key="cannot_off_ok"):
+    if st.button("확인", type="primary", width="stretch", key="cannot_change_ok"):
         st.rerun()
 
 
-def day_off_by_double_tap(day: date, record: WorkDay | None) -> None:
-    """달력에서 두 번 누른 근무 예정일을 휴무로 바꾼다. 완료되거나 지급된 날은 안내만 한다."""
-    if not is_admin() or record is None or record.status == OFF:
+def toggle_off_by_double_tap(day: date, record: WorkDay | None) -> None:
+    """달력에서 두 번 누르면 근무 예정과 휴무를 서로 바꾼다. 완료되거나 정산된 날은 안내만 한다."""
+    if not is_admin() or record is None:
         return
+    monday = payroll.week_start(day)
     if record.payment_id:
-        _cannot_off_dialog(f"{day_text(day)}은 급여 지급까지 끝난 날이에요. "
-                           "바꾸려면 아래에서 '지급 취소'를 먼저 눌러 주세요.")
+        _cannot_change_dialog(f"{day_text(day)}은 급여 지급까지 끝난 날이에요. "
+                              "바꾸려면 아래에서 '지급 취소'를 먼저 눌러 주세요.")
+    elif service.get_payments(monday, monday):
+        _cannot_change_dialog("이미 정산된 주예요. 바꾸려면 그 주의 급여 지급 완료된 날짜를 눌러 "
+                              "'지급 취소'를 먼저 해 주세요.")
     elif record.status == COMPLETED:
-        _cannot_off_dialog(f"{day_text(day)}은 근무 완료된 날이에요. "
-                           "바꾸려면 아래에서 '예정으로 되돌리기'를 먼저 눌러 주세요.")
+        _cannot_change_dialog(f"{day_text(day)}은 근무 완료된 날이에요. "
+                              "바꾸려면 아래에서 '예정으로 되돌리기'를 먼저 눌러 주세요.")
+    elif record.status == OFF:
+        _submit(lambda: service.restore_day(day, is_admin=is_admin()), f"{day_text(day)}을 근무 예정으로 되돌렸어요.")
     else:
         _submit(lambda: service.set_day_off(day, is_admin=is_admin()), f"{day_text(day)}을 휴무로 바꿨어요.")
 

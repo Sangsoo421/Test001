@@ -368,6 +368,15 @@ def test_E22_두_번_눌러_휴무(page, server, db):
     double("2027-01-21")
     has_state(page, "2027-01-21", "off")
     assert rows(db, "SELECT status FROM work_days WHERE work_date = '2027-01-21'") == [("off",)]
+    double("2027-01-21")  # 다시 두 번 누르면 기본 시간으로 돌아온다.
+    has_state(page, "2027-01-21", "scheduled")
+    expect(cell(page, "2027-01-21")).to_contain_text("6")
+    assert rows(db, "SELECT am_start, am_end, pm_start, pm_end FROM work_days WHERE work_date = '2027-01-21'") == [
+        (time(6, 30), time(9, 30), time(15, 30), time(18, 30))]
+    double("2027-01-23")  # 원래 쉬는 토요일은 그대로다.
+    expect(card(page, "day")).to_contain_text("1월 23일 (토)")
+    idle(page)
+    assert rows(db, "SELECT count(*) FROM work_days WHERE work_date = '2027-01-23'") == [(0,)]
 
     dialog = page.get_by_role("dialog")
     for day, state, message in (("2027-01-12", "completed", "근무 완료된 날"), ("2027-01-05", "paid", "급여 지급까지 끝난 날")):

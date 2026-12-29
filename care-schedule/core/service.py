@@ -287,6 +287,16 @@ def complete_day(day: date, am: TimeRange | None, pm: TimeRange | None, *, is_ad
         _put_working_day(conn, day, am, pm, COMPLETED, current)
 
 
+def restore_day(day: date, *, is_admin: bool) -> None:
+    """휴무로 지정한 날을 기본 시간의 근무 예정으로 되돌린다."""
+    with _writing(is_admin) as conn:
+        current = _get_unpaid(conn, day)
+        if current is None or current.status != OFF:
+            raise RuleError("휴무로 지정한 날이 아니에요.")
+        settings = settings_for(day, _load_settings(conn))
+        _put_working_day(conn, day, settings.am, settings.pm, SCHEDULED, current)
+
+
 def reopen_day(day: date, *, is_admin: bool) -> None:
     """완료된 근무를 예정으로 되돌린다."""
     with _writing(is_admin) as conn:

@@ -66,7 +66,7 @@ def render() -> None:
     }, _on_calendar_change)
     doubled = st.session_state.pop("cal_double", None)
     if doubled:
-        admin.day_off_by_double_tap(doubled, days.get(doubled))
+        admin.toggle_off_by_double_tap(doubled, days.get(doubled))
     _legend()
 
     if selected:
