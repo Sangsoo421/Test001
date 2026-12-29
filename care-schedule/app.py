@@ -3,8 +3,10 @@
 첫 화면에 앱 이름과 아이콘 정보를 넣고, 실제 화면은 main.py가 그린다.
 """
 
+import gc
 import re
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 
 import streamlit as st
@@ -14,8 +16,11 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
+from core import service
+from core.clock import today_kst
 from core.config import get_config
 from core.db import init_db
+from core.holidays_kr import holidays_between
 
 APP_NAME = "선우네 돌봄 스케쥴"
 VIEWPORT = "width=device-width, initial-scale=1, viewport-fit=cover"
@@ -89,10 +94,30 @@ class FrontPage:
         await self.app(scope, receive, send_custom)
 
 
+def warm_up() -> None:
+    """첫 방문자가 기다리지 않도록, 처음 한 번만 필요한 일을 서버를 켤 때 미리 한다."""
+    # Streamlit이 화면을 처음 그릴 때에야 불러오는 큰 라이브러리
+    import pandas  # noqa: F401
+    import PIL.Image  # noqa: F401
+    import streamlit.emojis  # noqa: F401
+    import streamlit.material_icon_names  # noqa: F401
+    import streamlit.runtime.scriptrunner.magic_funcs  # noqa: F401
+
+    from ui import calendar_view, home  # noqa: F401
+
+    year = today_kst().year
+    holidays_between(date(year - 1, 1, 1), date(year + 1, 12, 31))
+    service.get_settings()
+    # 지금까지 불러온 코드는 서버가 꺼질 때까지 쓰므로 메모리 정리 때 다시 검사하지 않게 한다.
+    gc.collect()
+    gc.freeze()
+
+
 @asynccontextmanager
 async def lifespan(_app):
     get_config()  # 환경변수가 빠졌으면 여기서 바로 멈춘다.
     await run_in_threadpool(init_db)
+    await run_in_threadpool(warm_up)
     yield
 
 

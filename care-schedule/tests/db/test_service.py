@@ -4,6 +4,7 @@ from datetime import date, time, timedelta
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from core import auth, payroll, service
 from core.clock import now_kst
@@ -407,3 +408,35 @@ def test_휴무를_근무_예정으로_되돌리기():
     service.settle_week(d("2027-01-11"), TODAY, is_admin=True)
     with pytest.raises(service.RuleError):  # 정산된 주
         service.restore_day(target, is_admin=True)
+
+
+def test_저장_확정이_실패하면_오류를_알리고_기억하지_않음():
+    target = d("2027-01-20")
+    with get_engine().begin() as conn:
+        conn.execute(text("""
+            CREATE FUNCTION fail() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'x'; END$$;
+            CREATE CONSTRAINT TRIGGER fail AFTER INSERT ON day_memos DEFERRABLE INITIALLY DEFERRED
+                FOR EACH ROW EXECUTE FUNCTION fail()
+        """))
+    try:
+        with pytest.raises(SQLAlchemyError):
+            service.save_memo(target, "메모", is_admin=True)
+        assert service.get_memos(target, target) == {}
+        service.set_day_off(target, is_admin=True)  # 다음 저장은 정상으로 된다.
+        assert day(target).status == OFF
+    finally:
+        with get_engine().begin() as conn:
+            conn.execute(text("DROP FUNCTION fail CASCADE"))
+
+
+def test_저장_중_연결이_끊기면_저장되지_않음():
+    target = d("2027-01-20")
+    service.get_settings()
+    with pytest.raises(SQLAlchemyError), service._writing(True) as tx:
+        service._put_days(tx.conn, [service.WorkDay(target, OFF, None, None, 0, 13000)])
+        pid = tx.conn.connection.driver_connection.info.backend_pid
+        with get_engine().connect() as other:
+            other.execute(text("SELECT pg_terminate_backend(:pid)"), {"pid": pid})
+    assert day(target) is None
+    service.set_day_off(target, is_admin=True)
+    assert day(target).status == OFF

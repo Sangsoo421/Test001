@@ -8,12 +8,16 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
+from threading import Lock
 
+import psycopg
+from psycopg.rows import namedtuple_row
 from sqlalchemy import Connection, Row, text
+from sqlalchemy.exc import DBAPIError
 
 from core import payroll
 from core.clock import now_kst, today_kst
-from core.db import get_engine, lock_writes
+from core.db import WRITE_LOCK_KEY, get_engine
 from core.holidays_kr import holidays_between
 from core.payroll import COMPLETED, OFF, SCHEDULED, Payment, Settings, TimeRange, WorkDay
 
@@ -63,43 +67,19 @@ def _to_payment(row: Row) -> Payment:
     return Payment(row.id, row.week_start, row.total_minutes, row.amount, row.paid_on)
 
 
-def _load_settings(conn: Connection) -> list[Settings]:
-    rows = conn.execute(text("SELECT * FROM settings ORDER BY effective_from"))
-    return [_to_settings(row) for row in rows]
-
-
-def _load_days(conn: Connection, start: date, end: date) -> dict[date, WorkDay]:
-    rows = conn.execute(
-        text("SELECT * FROM work_days WHERE work_date BETWEEN :start AND :end ORDER BY work_date"),
-        {"start": start, "end": end},
-    )
-    return {row.work_date: _to_day(row) for row in rows}
-
-
-def _load_payments(conn: Connection, start: date, end: date) -> dict[date, Payment]:
-    rows = conn.execute(
-        text("SELECT * FROM weekly_payments WHERE week_start BETWEEN :start AND :end"),
-        {"start": start, "end": end},
-    )
-    return {row.week_start: _to_payment(row) for row in rows}
-
-
 def settings_for(day: date, versions: list[Settings]) -> Settings:
     """그 날짜에 적용되는 기본 설정. versions는 적용 시작일 순서로 정렬되어 있다."""
     return [v for v in versions if v.effective_from <= day][-1]
 
 
-def _load_memos(conn: Connection) -> dict[date, str]:
-    return {row.work_date: row.memo for row in conn.execute(text("SELECT * FROM day_memos ORDER BY work_date"))}
-
-
-# 서버(싱가포르)와 DB(서울)가 멀어 한 번 오가는 데도 시간이 걸린다. 데이터가 적으므로 전부 읽어 기억해 두고,
-# 저장했을 때, 누가 화면을 새로 열었을 때, CACHE_SECONDS가 지났을 때만 다시 읽는다.
-CACHE_SECONDS = 60
+# 서버(싱가포르)와 DB(서울)가 멀어 한 번 오가는 데도 시간이 걸린다. 데이터가 적으므로 전부 한 번에 읽어 기억해 두고,
+# 누가 화면을 새로 열었을 때와 CACHE_SECONDS가 지났을 때만 다시 읽는다. 저장하면 저장된 결과로 바꿔 둔다.
+CACHE_SECONDS = 600
 
 
 @dataclass(frozen=True)
 class _Data:
+    """DB 전체의 한 시점. days와 memos는 날짜 순서, settings는 적용 시작일 순서."""
     loaded_at: float
     settings: list[Settings]
     days: dict[date, WorkDay]
@@ -111,11 +91,41 @@ _data: _Data | None = None
 _changes = 0
 
 
+def _load(conn: Connection, lock: bool = False, commit: bool = False) -> _Data:
+    """전부 읽는다. pipeline으로 묶어 보내므로 앞의 잠금, 뒤의 저장 확정까지 DB를 한 번만 오간다."""
+    raw = conn.connection.driver_connection
+    try:
+        with raw.pipeline():
+            if lock:  # 앞선 저장이 끝난 뒤의 내용을 읽도록 잠금을 먼저 잡는다.
+                raw.execute("SELECT pg_advisory_xact_lock(%s)", [WRITE_LOCK_KEY])
+            settings, days, payments, memos = [
+                raw.cursor(row_factory=namedtuple_row).execute(f"SELECT * FROM {table} ORDER BY {key}")
+                for table, key in (("settings", "effective_from"), ("work_days", "work_date"),
+                                   ("weekly_payments", "week_start"), ("day_memos", "work_date"))
+            ]
+            if commit:
+                raw.execute("COMMIT")
+    except psycopg.Error as error:  # SQLAlchemy를 거치지 않은 오류도 화면에서 똑같이 안내되게 한다.
+        raise DBAPIError("전체 조회", None, error) from error
+    # 결과를 pipeline 안에서 꺼내면 한 번 더 오가게 되므로 끝난 뒤에 꺼낸다.
+    return _Data(
+        time.monotonic(),
+        [_to_settings(row) for row in settings],
+        {row.work_date: _to_day(row) for row in days},
+        {row.week_start: _to_payment(row) for row in payments},
+        {row.work_date: row.memo for row in memos},
+    )
+
+
 def refresh() -> None:
     """기억해 둔 데이터를 버린다. 다음 조회 때 DB에서 다시 읽는다."""
+    _remember(None)
+
+
+def _remember(data: _Data | None) -> None:
     global _data, _changes
     _changes += 1
-    _data = None
+    _data = data
 
 
 def _read() -> _Data:
@@ -126,8 +136,7 @@ def _read() -> _Data:
     changes = _changes
     # AUTOCOMMIT: 조회만 하므로 트랜잭션을 열고 닫느라 DB를 더 오가지 않게 한다.
     with get_engine().connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        data = _Data(time.monotonic(), _load_settings(conn), _load_days(conn, date.min, date.max),
-                     _load_payments(conn, date.min, date.max), _load_memos(conn))
+        data = _load(conn)
     if changes == _changes:  # 읽는 사이에 저장이 있었으면 기억하지 않는다.
         _data = data
     return data
@@ -161,24 +170,35 @@ def get_next_work_day(after: date) -> WorkDay | None:
 
 # ── 저장 공통 ───────────────────────────────────────────────────────────
 
+@dataclass(frozen=True)
+class _Tx:
+    conn: Connection
+    data: _Data  # 잠금을 잡은 뒤에 읽은 최신 내용
+
+
+_write_order = Lock()  # 저장 결과를 저장된 순서대로 기억한다.
+
+
 @contextmanager
-def _writing(is_admin: bool) -> Iterator[Connection]:
+def _writing(is_admin: bool) -> Iterator[_Tx]:
     if is_admin is not True:
         raise NotAdminError
-    try:
-        with get_engine().begin() as conn:
-            lock_writes(conn)
-            yield conn
-    finally:
-        refresh()
+    with _write_order:
+        saved = None
+        try:
+            with get_engine().begin() as conn:
+                yield _Tx(conn, _load(conn, lock=True))
+                after = _load(conn, commit=True)
+            saved = after
+        finally:
+            _remember(saved)
 
 
-def _get_unpaid(conn: Connection, day: date) -> WorkDay | None:
+def _get_unpaid(data: _Data, day: date) -> WorkDay | None:
     """정산된 주면 거부하고, 아니면 그 날짜의 현재 기록을 돌려준다."""
-    monday = payroll.week_start(day)
-    if _load_payments(conn, monday, monday):
+    if payroll.week_start(day) in data.payments:
         raise RuleError("이미 정산된 주라서 바꿀 수 없어요. 먼저 지급을 취소해 주세요.")
-    return _load_days(conn, day, day).get(day)
+    return data.days.get(day)
 
 
 def _check_ranges(am: TimeRange | None, pm: TimeRange | None) -> None:
@@ -222,15 +242,15 @@ def _day_values(day: WorkDay) -> dict:
     }
 
 
-def _put_working_day(conn: Connection, day: date, am: TimeRange | None, pm: TimeRange | None, status: str,
-                     current: WorkDay | None) -> None:
+def _put_working_day(tx: _Tx, day: date, am: TimeRange | None, pm: TimeRange | None, status: str) -> None:
     if am is None and pm is None:
         raise RuleError("오전과 오후 중 하나는 선택해 주세요.")
     _check_ranges(am, pm)
-    settings = settings_for(day, _load_settings(conn))
+    settings = settings_for(day, tx.data.settings)
+    current = tx.data.days.get(day)
     # 이미 근무로 등록된 날은 처음 저장한 시급을 유지한다.
     keeps_wage = current is not None and current.status != OFF
-    _put_days(conn, [WorkDay(
+    _put_days(tx.conn, [WorkDay(
         work_date=day, status=status, am=am, pm=pm,
         base_minutes=payroll.base_minutes(settings, am, pm),
         hourly_wage=current.hourly_wage if keeps_wage else settings.hourly_wage,
@@ -239,71 +259,65 @@ def _put_working_day(conn: Connection, day: date, am: TimeRange | None, pm: Time
 
 # ── 일정 ────────────────────────────────────────────────────────────────
 
-def _creatable_dates(year: int, month: int, versions: list[Settings], existing: dict[date, WorkDay],
-                     payments: dict[date, Payment]) -> list[date]:
+def _creatable_dates(year: int, month: int, data: _Data) -> list[date]:
     start, end = payroll.month_range(year, month)
     holidays = holidays_between(start, end)
     return [
         day for day in payroll.date_span(start, end)
-        if day not in existing
-        and payroll.week_start(day) not in payments
-        and payroll.is_default_workday(day, settings_for(day, versions), day in holidays)
+        if day not in data.days
+        and payroll.week_start(day) not in data.payments
+        and payroll.is_default_workday(day, settings_for(day, data.settings), day in holidays)
     ]
 
 
 def count_creatable(year: int, month: int) -> int:
     """일괄 생성으로 새로 만들어질 일정 수."""
-    data = _read()
-    return len(_creatable_dates(year, month, data.settings, data.days, data.payments))
+    return len(_creatable_dates(year, month, _read()))
 
 
 def create_month(year: int, month: int, *, is_admin: bool) -> int:
-    start, end = payroll.month_range(year, month)
-    with _writing(is_admin) as conn:
-        versions = _load_settings(conn)
-        dates = _creatable_dates(year, month, versions, _load_days(conn, start, end),
-                                 _load_payments(conn, payroll.week_start(start), end))
-        chosen = [(day, settings_for(day, versions)) for day in dates]
-        _put_days(conn, [
+    with _writing(is_admin) as tx:
+        chosen = [(day, settings_for(day, tx.data.settings)) for day in _creatable_dates(year, month, tx.data)]
+        _put_days(tx.conn, [
             WorkDay(day, SCHEDULED, s.am, s.pm, payroll.work_minutes(s.am, s.pm), s.hourly_wage) for day, s in chosen
         ])
-        return len(dates)
+        return len(chosen)
 
 
 def save_day(day: date, am: TimeRange | None, pm: TimeRange | None, *, is_admin: bool) -> None:
     """일정을 추가하거나 시간을 고친다. 완료된 근무는 완료 상태를 유지한다."""
-    with _writing(is_admin) as conn:
-        current = _get_unpaid(conn, day)
+    with _writing(is_admin) as tx:
+        current = _get_unpaid(tx.data, day)
         completed = current is not None and current.status == COMPLETED
-        _put_working_day(conn, day, am, pm, COMPLETED if completed else SCHEDULED, current)
+        _put_working_day(tx, day, am, pm, COMPLETED if completed else SCHEDULED)
 
 
 def complete_day(day: date, am: TimeRange | None, pm: TimeRange | None, *, is_admin: bool) -> None:
     """실제 근무시간으로 완료 처리한다."""
-    with _writing(is_admin) as conn:
-        current = _get_unpaid(conn, day)
+    with _writing(is_admin) as tx:
+        current = _get_unpaid(tx.data, day)
         if day > today_kst():
             raise RuleError("아직 지나지 않은 날짜는 완료할 수 없어요.")
-        _put_working_day(conn, day, am, pm, COMPLETED, current)
+        _put_working_day(tx, day, am, pm, COMPLETED)
 
 
 def restore_day(day: date, *, is_admin: bool) -> None:
     """휴무로 지정한 날을 기본 시간의 근무 예정으로 되돌린다."""
-    with _writing(is_admin) as conn:
-        current = _get_unpaid(conn, day)
+    with _writing(is_admin) as tx:
+        current = _get_unpaid(tx.data, day)
         if current is None or current.status != OFF:
             raise RuleError("휴무로 지정한 날이 아니에요.")
-        settings = settings_for(day, _load_settings(conn))
-        _put_working_day(conn, day, settings.am, settings.pm, SCHEDULED, current)
+        settings = settings_for(day, tx.data.settings)
+        _put_working_day(tx, day, settings.am, settings.pm, SCHEDULED)
 
 
 def reopen_day(day: date, *, is_admin: bool) -> None:
     """완료된 근무를 예정으로 되돌린다."""
-    with _writing(is_admin) as conn:
-        current = _get_unpaid(conn, day)
+    with _writing(is_admin) as tx:
+        current = _get_unpaid(tx.data, day)
         if current is None or current.status != COMPLETED:
             raise RuleError("완료된 근무가 아니에요.")
-        _put_working_day(conn, day, current.am, current.pm, SCHEDULED, current)
+        _put_working_day(tx, day, current.am, current.pm, SCHEDULED)
 
 
 def _reject_completed(current: WorkDay | None) -> None:
@@ -312,29 +326,29 @@ def _reject_completed(current: WorkDay | None) -> None:
 
 
 def set_day_off(day: date, *, is_admin: bool) -> None:
-    with _writing(is_admin) as conn:
-        _reject_completed(_get_unpaid(conn, day))
-        wage = settings_for(day, _load_settings(conn)).hourly_wage
-        _put_days(conn, [WorkDay(day, OFF, None, None, 0, wage)])
+    with _writing(is_admin) as tx:
+        _reject_completed(_get_unpaid(tx.data, day))
+        wage = settings_for(day, tx.data.settings).hourly_wage
+        _put_days(tx.conn, [WorkDay(day, OFF, None, None, 0, wage)])
 
 
 def cancel_day(day: date, *, is_admin: bool) -> None:
     """일정(또는 휴무 표시)을 삭제한다."""
-    with _writing(is_admin) as conn:
-        current = _get_unpaid(conn, day)
+    with _writing(is_admin) as tx:
+        current = _get_unpaid(tx.data, day)
         if current is None:
             raise RuleError("이미 취소된 일정이에요.")
         _reject_completed(current)
-        conn.execute(text("DELETE FROM work_days WHERE work_date = :day"), {"day": day})
+        tx.conn.execute(text("DELETE FROM work_days WHERE work_date = :day"), {"day": day})
 
 
 def save_memo(day: date, memo: str, *, is_admin: bool) -> None:
     memo = memo.strip()
     if len(memo) > MEMO_MAX:
         raise RuleError(f"메모는 {MEMO_MAX}자까지 쓸 수 있어요.")
-    with _writing(is_admin) as conn:
+    with _writing(is_admin) as tx:
         if memo:
-            conn.execute(
+            tx.conn.execute(
                 text("""
                     INSERT INTO day_memos (work_date, memo) VALUES (:day, :memo)
                     ON CONFLICT (work_date) DO UPDATE SET memo = EXCLUDED.memo, updated_at = now()
@@ -342,7 +356,7 @@ def save_memo(day: date, memo: str, *, is_admin: bool) -> None:
                 {"day": day, "memo": memo},
             )
         else:
-            conn.execute(text("DELETE FROM day_memos WHERE work_date = :day"), {"day": day})
+            tx.conn.execute(text("DELETE FROM day_memos WHERE work_date = :day"), {"day": day})
 
 
 # ── 기본 설정 ───────────────────────────────────────────────────────────
@@ -355,12 +369,12 @@ def save_settings(new: Settings, *, is_admin: bool) -> None:
         raise RuleError("기본 근무요일을 하나 이상 선택해 주세요.")
     _check_ranges(new.am, new.pm)
 
-    with _writing(is_admin) as conn:
-        old_versions = _load_settings(conn)
+    with _writing(is_admin) as tx:
+        old_versions = tx.data.settings
         if new.effective_from < old_versions[0].effective_from:
             raise RuleError("적용 시작일이 너무 일러요.")
-        conn.execute(text("DELETE FROM settings WHERE effective_from >= :start"), {"start": new.effective_from})
-        conn.execute(
+        tx.conn.execute(text("DELETE FROM settings WHERE effective_from >= :start"), {"start": new.effective_from})
+        tx.conn.execute(
             text("""
                 INSERT INTO settings (effective_from, hourly_wage, am_start, am_end, pm_start, pm_end,
                                       work_weekdays, holidays_off)
@@ -373,22 +387,22 @@ def save_settings(new: Settings, *, is_admin: bool) -> None:
                 "work_weekdays": sorted(new.work_weekdays), "holidays_off": new.holidays_off,
             },
         )
-        _apply_to_scheduled(conn, new, old_versions)
+        _apply_to_scheduled(tx, new)
 
 
-def _apply_to_scheduled(conn: Connection, new: Settings, old_versions: list[Settings]) -> None:
+def _apply_to_scheduled(tx: _Tx, new: Settings) -> None:
     """예정 일정의 시급을 바꾸고, 기존 기본값 그대로인 시간대만 새 기본 시간으로 바꾼다."""
     changed = []
-    for day, current in _load_days(conn, new.effective_from, date.max).items():
-        if current.status != SCHEDULED:
+    for day, current in tx.data.days.items():
+        if day < new.effective_from or current.status != SCHEDULED:
             continue
-        old = settings_for(day, old_versions)
+        old = settings_for(day, tx.data.settings)
         am = new.am if current.am == old.am else current.am
         pm = new.pm if current.pm == old.pm else current.pm
         if am and pm and am[1] > pm[0]:
             raise RuleError(f"{day.month}월 {day.day}일에 따로 정한 시간과 겹쳐요. 그 일정을 먼저 고쳐 주세요.")
         changed.append(WorkDay(day, SCHEDULED, am, pm, payroll.base_minutes(new, am, pm), new.hourly_wage))
-    _put_days(conn, changed)
+    _put_days(tx.conn, changed)
 
 
 # ── 정산 ────────────────────────────────────────────────────────────────
@@ -398,14 +412,14 @@ def settle_week(week_start: date, paid_on: date, *, is_admin: bool) -> Payment:
         raise RuleError("정산은 월요일부터 일요일까지 한 주 단위로 할 수 있어요.")
     if paid_on > today_kst():
         raise RuleError("지급일은 오늘보다 늦을 수 없어요.")
-    with _writing(is_admin) as conn:
+    with _writing(is_admin) as tx:
         week_end = payroll.week_end(week_start)
-        days = _load_days(conn, week_start, week_end).values()
-        reason = payroll.settle_block_reason(days, _load_payments(conn, week_start, week_start).get(week_start))
+        days = _between(tx.data.days, week_start, week_end).values()
+        reason = payroll.settle_block_reason(days, tx.data.payments.get(week_start))
         if reason:
             raise RuleError(reason)
         total = payroll.totals(days)
-        row = conn.execute(
+        row = tx.conn.execute(
             text("""
                 INSERT INTO weekly_payments (week_start, total_minutes, amount, paid_on)
                 VALUES (:week_start, :minutes, :amount, :paid_on) RETURNING *
@@ -413,7 +427,7 @@ def settle_week(week_start: date, paid_on: date, *, is_admin: bool) -> Payment:
             {"week_start": week_start, "minutes": total.confirmed_minutes,
              "amount": total.confirmed_pay, "paid_on": paid_on},
         ).one()
-        conn.execute(
+        tx.conn.execute(
             text("""
                 UPDATE work_days SET payment_id = :id, updated_at = now()
                 WHERE work_date BETWEEN :start AND :end AND status = 'completed'
@@ -425,11 +439,11 @@ def settle_week(week_start: date, paid_on: date, *, is_admin: bool) -> Payment:
 
 def cancel_payment(payment_id: int, *, is_admin: bool) -> None:
     """지급 기록을 지우고 근무일을 완료(미지급)로 되돌린다."""
-    with _writing(is_admin) as conn:
-        conn.execute(
+    with _writing(is_admin) as tx:
+        tx.conn.execute(
             text("UPDATE work_days SET payment_id = NULL, updated_at = now() WHERE payment_id = :id"),
             {"id": payment_id},
         )
-        deleted = conn.execute(text("DELETE FROM weekly_payments WHERE id = :id"), {"id": payment_id})
+        deleted = tx.conn.execute(text("DELETE FROM weekly_payments WHERE id = :id"), {"id": payment_id})
         if deleted.rowcount != 1:
             raise RuleError("이미 취소된 지급이에요. 화면을 새로고침해 주세요.")
