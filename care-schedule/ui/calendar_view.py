@@ -12,7 +12,7 @@ from ui import admin, style
 from ui.components import calendar_grid
 from ui.text import STATE_LABELS, WEEKDAYS, day_text, hours_text, minutes_text, short_hours, won
 
-FIRST_MONTH, LAST_MONTH = date(2020, 1, 1), date(2099, 12, 1)
+FIRST_MONTH, LAST_MONTH = date(2026, 12, 1), date(2099, 12, 1)
 
 
 def _on_calendar_change() -> None:

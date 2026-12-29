@@ -713,12 +713,11 @@ def test_E32_일반모드에서_볼_수_있는_달(page, server, db, last):
     calendar(page)
     title, before, after = page.locator("#title"), page.get_by_label("이전 달"), page.get_by_label("다음 달")
     expect(title).to_have_text("2027년 1월")
-    for month in ("2026년 12월", "2026년 11월"):  # 지난달은 모두 볼 수 있다.
-        before.tap()
-        expect(title).to_have_text(month)
-    for month in ("2026년 12월", "2027년 1월"):
-        after.tap()
-        expect(title).to_have_text(month)
+    before.tap()
+    expect(title).to_have_text("2026년 12월")  # 달력의 첫 달
+    expect(before).to_be_disabled()
+    after.tap()
+    expect(title).to_have_text("2027년 1월")
     for month in ("2027년 2월", "2027년 3월"):
         after.tap()
         expect(title).to_have_text(month)
