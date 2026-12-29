@@ -162,7 +162,7 @@ def get_payments(start: date, end: date) -> dict[date, Payment]:
 def last_open_month(today: date) -> date:
     """일반모드에서 볼 수 있는 마지막 달. 다음 달까지이고, 이번 달의 끝에서 두 번째 근무일부터는 다다음 달까지다.
 
-    첫 근무가 시작되기 전에는 미리 볼 수 있도록 첫 근무가 있는 달의 다음 달까지 보여준다."""
+    첫 근무가 시작되기 전에는 미리 볼 수 있도록 첫 근무가 있는 달까지 보여준다."""
     start, end = payroll.month_range(today.year, today.month)
     days, versions, holidays = get_days(start, end), get_settings(), holidays_between(start, end)
     working = [
@@ -174,7 +174,7 @@ def last_open_month(today: date) -> date:
     last = payroll.add_months(start, 2 if near_end else 1)
     first_work = next((d.work_date for d in _read().days.values() if d.status != OFF), None)  # 날짜 순서
     if first_work and first_work > today:
-        last = max(last, payroll.add_months(first_work.replace(day=1), 1))
+        last = max(last, first_work.replace(day=1))
     return last
 
 

@@ -480,12 +480,14 @@ def test_일반모드에서_볼_수_있는_마지막_달():
     assert (last("2027-01-27"), last("2027-01-28")) == ("2027-02-01", "2027-03-01")
 
 
-def test_첫_근무_전에는_첫_근무_다음_달까지_보임():
+def test_첫_근무_전에는_첫_근무_달까지_보임():
     service.save_day(d("2027-03-01"), AM, PM, is_admin=True)
     service.set_day_off(d("2027-03-01"), is_admin=True)  # 휴무는 첫 근무가 아니다.
     assert service.last_open_month(d("2026-12-29")) == d("2027-01-01")
     for value in ("2027-03-02", "2027-08-31"):
         service.save_day(d(value), AM, PM, is_admin=True)
-    for today in ("2026-12-29", "2027-01-29", "2027-03-01", "2027-03-02", "2027-03-29"):
+    for today in ("2026-12-29", "2027-01-29", "2027-02-01", "2027-02-24"):
+        assert service.last_open_month(d(today)) == d("2027-03-01"), today
+    for today in ("2027-02-25", "2027-02-28", "2027-03-01", "2027-03-29"):  # 2월의 끝에서 두 번째 근무일부터 4월
         assert service.last_open_month(d(today)) == d("2027-04-01"), today
-    assert service.last_open_month(d("2027-03-30")) == d("2027-05-01")  # 시작한 뒤에는 원래 규칙대로다.
+    assert service.last_open_month(d("2027-03-30")) == d("2027-05-01")
