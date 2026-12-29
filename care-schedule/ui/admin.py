@@ -16,7 +16,7 @@ from core.clock import today_kst
 from core.payroll import COMPLETED, OFF, PAID, Payment, Settings, TimeRange, WorkDay
 from core.service import RuleError
 from ui import style
-from ui.components import pin_input
+from ui.components import date_pick, pin_input
 from ui.text import WEEKDAYS, day_text, minutes_text, period_text, range_text, won
 
 
@@ -130,6 +130,7 @@ def _settings_dialog() -> None:
             st.info(f"{later.effective_from:%Y-%m-%d}부터 시급 {won(later.hourly_wage)}, "
                     f"오전 {range_text(later.am)}, 오후 {range_text(later.pm)}으로 예약되어 있어요. "
                     "그보다 이른 날짜부터 새로 저장하면 이 예약은 없어져요.")
+    start = date_pick("적용 시작일", today, date(today.year + 2, 12, 31), key="set_from")
     with st.form("settings_form", border=False):
         wage = st.number_input("시급 (원)", 1, service.WAGE_MAX, now.hourly_wage, step=10, key="set_wage")
         am = _time_range("오전", now.am, "set_am")
@@ -137,7 +138,6 @@ def _settings_dialog() -> None:
         weekdays = st.pills("기본 근무요일", range(1, 8), selection_mode="multi", default=now.work_weekdays,
                             format_func=lambda n: WEEKDAYS[n - 1], key="set_weekdays")
         holidays_off = st.checkbox("공휴일은 기본 휴무", now.holidays_off, key="set_holidays_off")
-        start = st.date_input("적용 시작일", today, format="YYYY-MM-DD", key="set_from")
         st.caption("시작일 이후의 예정 일정에 새 시급과 시간이 적용돼요. 완료되거나 지급된 근무는 바뀌지 않아요.")
         submitted = st.form_submit_button("저장", type="primary", width="stretch")
     if submitted:
@@ -263,7 +263,7 @@ def _settle_dialog(monday: date, week: list[WorkDay]) -> None:
         ("근무", f"{total.confirmed_days}일 · {minutes_text(total.confirmed_minutes)}", False),
         ("지급 금액", won(total.confirmed_pay), True),
     ]))
-    paid_on = st.date_input("지급일", today, max_value=today, format="YYYY-MM-DD", key="paid_on")
+    paid_on = date_pick("지급일", today, today, key="paid_on")
     st.caption("계좌이체는 따로 진행하고, 여기서는 지급 완료 기록만 남겨요.")
     if st.button("지급 완료 처리", type="primary", width="stretch", key="confirm_settle"):
         _submit(lambda: service.settle_week(monday, paid_on, is_admin=is_admin()), "지급 완료로 기록했어요.")

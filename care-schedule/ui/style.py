@@ -60,11 +60,9 @@ GLOBAL_CSS = f"""<style>
 [data-testid="stButton"] button, [data-testid="stFormSubmitButton"] button {{ min-height: 48px; }}
 [data-testid="stButton"] button p, [data-testid="stFormSubmitButton"] button p {{ font-size: 16px; font-weight: 700; }}
 input, textarea {{ font-size: 16px !important; }}
-[data-testid="stDateInput"] [role="group"], [data-testid="stDateInput"] div:has([role="group"]),
 [data-testid="stNumberInputContainer"] {{ min-height: 48px; height: auto; align-items: center; }}
 [data-testid="stSelectbox"] div:has([role="combobox"]) {{ min-height: 48px; height: auto; }}
-[role="spinbutton"], [data-testid="stSelectbox"] * {{ font-size: 16px !important; }}
-[data-testid="stDateInput"] button {{ min-width: 44px; min-height: 44px; }}
+[data-testid="stSelectbox"] * {{ font-size: 16px !important; }}
 /* 좁은 화면에서도 시작·종료 입력칸이 나란히 들어가게 한다 */
 [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{ min-width: 0; }}
 hr {{ margin: 4px 0 !important; }}
@@ -92,13 +90,15 @@ hr {{ margin: 4px 0 !important; }}
   --free: calc(100dvh - 168px - var(--bar) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   justify-content: center;
 }}
-.st-key-card_today {{ min-height: calc(var(--free) * .58); }}
-.st-key-card_next {{ min-height: calc(var(--free) * .42); }}
+.st-key-card_today {{ min-height: calc(var(--free) * .57); }}
+.st-key-card_next {{ min-height: calc(var(--free) * .43); }}
 .st-key-card_today .big small {{ white-space: nowrap; }}
-@media (max-height: 640px) {{
+@media (max-height: 680px) {{
   .st-key-card_today, .st-key-card_next {{ padding: 8px 14px; }}
   .st-key-main_tab, .st-key-main_tab [role="tabpanel"] [data-testid="stVerticalBlock"] {{ gap: 8px; }}
   .hero h3 {{ line-height: 1.25; }}
+  .st-key-card_next .hero {{ display: flex; justify-content: space-between; align-items: center; }}
+  [data-testid="stMainBlockContainer"]:has(.st-key-card_today) {{ padding-bottom: calc(8px + env(safe-area-inset-bottom)); }}
 }}
 .hero .label {{ font-size: clamp(15px, 2.6vh, 20px); font-weight: 700; color: {MUTED}; }}
 .hero .badge {{ font-size: clamp(14px, 2.2vh, 17px); padding: 5px 12px; }}
@@ -106,11 +106,16 @@ hr {{ margin: 4px 0 !important; }}
 .st-key-card_today .big {{ font-size: clamp(30px, min(7vh, 11.5vw), 56px); line-height: 1.2; margin-top: 1vh; }}
 .st-key-card_today .big small {{ font-size: clamp(15px, 2.4vh, 20px); }}
 .st-key-card_today .sub {{ font-size: clamp(15px, 2.6vh, 20px); }}
-.st-key-card_today .slots, .st-key-card_next .slots {{ margin-top: clamp(8px, 1.8vh, 18px); }}
+/* 오전·오후를 한 줄씩 가로로 꽉 채운다 */
+.st-key-card_today .slots, .st-key-card_next .slots {{
+  grid-template-columns: 1fr; gap: clamp(5px, 1.2vh, 10px); margin-top: clamp(6px, 1.6vh, 16px);
+}}
 .st-key-card_today .slots div {{ background: #fff; }}
-.st-key-card_today .slots div, .st-key-card_next .slots div {{ padding: clamp(8px, 1.8vh, 18px) 8px; text-align: center; }}
-.st-key-card_today .slots span, .st-key-card_next .slots span {{ font-size: clamp(14px, 2.2vh, 17px); }}
-.st-key-card_today .slots b, .st-key-card_next .slots b {{ font-size: clamp(16px, 5.4vw, 23px); }}
+.st-key-card_today .slots div, .st-key-card_next .slots div {{
+  display: flex; justify-content: space-between; align-items: center; padding: clamp(3px, 1vh, 12px) 16px;
+}}
+.st-key-card_today .slots span, .st-key-card_next .slots span {{ font-size: clamp(15px, 2.4vh, 19px); font-weight: 700; }}
+.st-key-card_today .slots b, .st-key-card_next .slots b {{ font-size: clamp(20px, min(7.4vw, 3.9vh), 32px); line-height: 1.35; }}
 
 /* 관리자 표시줄: 아래에 항상 보인다 */
 .st-key-admin_bar {{

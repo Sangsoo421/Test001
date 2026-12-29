@@ -90,6 +90,9 @@ def test_E17_화면_폭(page, server, db, width):
     sizes = page.evaluate("[...document.querySelectorAll('input, textarea, [role=spinbutton]')]"
                           ".map(e => parseFloat(getComputedStyle(e).fontSize))")
     assert min(sizes) >= 16  # 더 작으면 iPhone이 입력할 때 화면을 확대한다.
+    page.get_by_role("dialog").locator("#open").tap()
+    expect(page.get_by_role("dialog").locator("button[data-pick='2027-01-15']")).to_be_visible()
+    check(page, "date_dialog")
     page.keyboard.press("Escape")
 
     for _ in range(4):  # 6주에 걸치고 일정이 없는 2027년 5월

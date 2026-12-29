@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 from tests.conftest import PIN
 from tests.e2e.test_layout import SEED
-from tests.e2e.test_smoke import button, cell, pick, tap_logo
+from tests.e2e.test_smoke import button, cell, pick, shot, tap_logo
 
 
 def open_app(page, server):
@@ -279,4 +279,50 @@ def test_E14_E16_메모와_공유(page, server, db):
     guest.reload()
     expect(card(guest, "today")).to_contain_text("근무 예정")
     other.close()
+    assert page.browser_errors == []
+
+
+def test_E21_날짜_선택_달력(page, server, db):
+    """오늘이 선택되어 있고 공휴일이 빨간색이며, 고른 날짜로 저장된다."""
+    seed(db)
+    with db.begin() as conn:
+        conn.execute(text("UPDATE work_days SET payment_id = NULL"))
+        conn.execute(text("DELETE FROM weekly_payments"))
+    open_app(page, server)
+    enter_admin(page)
+    calendar(page)
+    dialog = page.get_by_role("dialog")
+    opener = dialog.locator("#open")
+
+    def picker(day):
+        return dialog.locator(f"button[data-pick='{day}']")
+
+    page.locator(".st-key-week_2027-01-04").get_by_role("button", name="정산하기").tap()
+    expect(opener).to_have_text("2027년 1월 15일 (금)")
+    opener.tap()
+    expect(picker("2027-01-15")).to_have_attribute("aria-pressed", "true")
+    expect(picker("2027-01-16")).to_be_disabled()  # 지급일은 오늘까지만
+    expect(picker("2027-01-01")).to_have_attribute("aria-label", re.compile("신정"))
+    assert picker("2027-01-01").evaluate("e => getComputedStyle(e).color") == "rgb(200, 30, 30)"
+    shot(page, "date_pick")
+    picker("2027-01-11").tap()
+    expect(opener).to_have_text("2027년 1월 11일 (월)")
+    idle(page)
+    dialog.get_by_role("button", name="지급 완료 처리").tap()
+    has_state(page, "2027-01-04", "paid")
+    assert rows(db, "SELECT paid_on FROM weekly_payments") == [(date(2027, 1, 11),)]
+
+    button(page, "기본 설정").tap()
+    dialog.get_by_label("시급 (원)").fill("15000")
+    opener.tap()
+    expect(picker("2027-01-15")).to_have_attribute("aria-pressed", "true")
+    dialog.get_by_label("다음 달").tap()
+    expect(picker("2027-02-09")).to_have_attribute("aria-label", re.compile("설날 대체"))
+    picker("2027-02-01").tap()
+    idle(page)
+    expect(dialog.get_by_label("시급 (원)")).to_have_value("15000")  # 먼저 적은 값이 남아 있다.
+    dialog.get_by_role("button", name="저장", exact=True).tap()
+    expect(dialog).to_have_count(0)
+    assert rows(db, "SELECT effective_from, hourly_wage FROM settings ORDER BY 1 DESC LIMIT 1") == [
+        (date(2027, 2, 1), 15000)]
     assert page.browser_errors == []

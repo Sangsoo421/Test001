@@ -1,10 +1,14 @@
-"""Streamlit 기본 요소로 만들기 어려운 것: 로고 연속 터치, 7열 달력, 숫자 키패드 PIN 입력.
+"""Streamlit 기본 요소로 만들기 어려운 것: 로고 연속 터치, 7열 달력, 숫자 키패드 PIN 입력,
+공휴일이 보이는 날짜 선택.
 
 컴포넌트 안에는 화면 공통 CSS가 닿지 않으므로 색을 ui/style.py에서 받아 넣는다.
 """
 
+from datetime import date
+
 import streamlit as st
 
+from core.holidays_kr import holidays_between
 from ui.style import HOLIDAY, LINE, MUTED, PRIMARY, STATE_CSS, TEXT
 
 _logo = st.components.v2.component(
@@ -132,6 +136,91 @@ _pin = st.components.v2.component(
     """,
 )
 
+_date = st.components.v2.component(
+    "care_date",
+    html="""
+    <div id="label"></div>
+    <button type="button" id="open" aria-expanded="false"></button>
+    <div id="panel" hidden>
+      <div id="nav">
+        <button type="button" id="prev" aria-label="이전 달">‹</button>
+        <strong id="title" aria-live="polite"></strong>
+        <button type="button" id="next" aria-label="다음 달">›</button>
+      </div>
+      <div id="names" aria-hidden="true"></div>
+      <div id="grid"></div>
+    </div>
+    """,
+    css=f"""
+    button {{ font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation;
+              -webkit-tap-highlight-color: transparent; }}
+    #label {{ font-size: 14px; margin-bottom: 4px; }}
+    #open {{ width: 100%; min-height: 48px; padding: 0 12px; text-align: left; font-size: 16px;
+             background: #F5F7FA; border: 1px solid {LINE}; border-radius: 12px; }}
+    #panel {{ margin-top: 8px; padding: 8px; border: 1px solid {LINE}; border-radius: 12px; }}
+    #nav {{ display: flex; justify-content: space-between; align-items: center; }}
+    #nav button {{ width: 44px; height: 44px; font-size: 24px; background: #F5F7FA; border-radius: 12px; }}
+    #names, #grid {{ display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; }}
+    #names {{ font-size: 13px; color: {MUTED}; padding: 8px 0 4px; }}
+    #grid button {{ min-width: 0; min-height: 44px; padding: 0; border-radius: 12px; background: none; font-size: 16px; }}
+    #grid .holiday {{ color: {HOLIDAY}; font-weight: 700; }}
+    #grid .today {{ box-shadow: inset 0 0 0 2px {PRIMARY}; }}
+    #grid [aria-pressed="true"] {{ background: {PRIMARY}; color: #fff; font-weight: 700; }}
+    button:disabled {{ opacity: .3; cursor: default; }}
+    """,
+    js="""
+    const NAMES = "일월화수목금토";
+    const iso = (y, m, d) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const weekday = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    export default function ({ parentElement, data, setStateValue }) {
+      const find = (selector) => parentElement.querySelector(selector);
+      const open = find("#open"), panel = find("#panel");
+      // 화면이 다시 그려져도 고른 날짜와 보던 달을 잃지 않도록 버튼에 기록한다.
+      open.picked ??= data.value;
+      open.month ??= data.value.slice(0, 7);
+      const show = (visible) => { panel.hidden = !visible; open.setAttribute("aria-expanded", String(visible)); };
+      const draw = () => {
+        const [py, pm, pd] = open.picked.split("-").map(Number);
+        open.textContent = `${py}년 ${pm}월 ${pd}일 (${NAMES[weekday(py, pm, pd)]})`;
+        const [y, m] = open.month.split("-").map(Number);
+        find("#title").textContent = `${y}년 ${m}월`;
+        find("#prev").disabled = open.month <= data.min.slice(0, 7);
+        find("#next").disabled = open.month >= data.max.slice(0, 7);
+        const cells = Array.from({ length: weekday(y, m, 1) }, () => document.createElement("span"));
+        const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+        for (let d = 1; d <= last; d++) {
+          const day = iso(y, m, d), holiday = data.holidays[day], cell = document.createElement("button");
+          cell.type = "button";
+          cell.textContent = d;
+          cell.dataset.pick = day;
+          cell.className = [holiday && "holiday", day === data.today && "today"].filter(Boolean).join(" ");
+          cell.disabled = day < data.min || day > data.max;
+          cell.setAttribute("aria-label", [`${m}월 ${d}일 ${NAMES[weekday(y, m, d)]}요일`, holiday].filter(Boolean).join(", "));
+          cell.setAttribute("aria-pressed", String(day === open.picked));
+          cell.onclick = () => { open.picked = day; show(false); draw(); setStateValue("value", day); };
+          cells.push(cell);
+        }
+        find("#grid").replaceChildren(...cells);
+      };
+      const move = (step) => {
+        const [y, m] = open.month.split("-").map(Number), index = y * 12 + m - 1 + step;
+        open.month = iso(Math.floor(index / 12), index % 12 + 1, 1).slice(0, 7);
+        draw();
+      };
+      find("#label").textContent = data.label;
+      find("#names").replaceChildren(...[...NAMES].map((name) => {
+        const cell = document.createElement("span");
+        cell.textContent = name;
+        return cell;
+      }));
+      open.onclick = () => { open.month = open.picked.slice(0, 7); draw(); show(panel.hidden); };
+      find("#prev").onclick = () => move(-1);
+      find("#next").onclick = () => move(1);
+      draw();
+    }
+    """,
+)
+
 
 def logo() -> bool:
     """3초 안에 5번 눌렀을 때만 True."""
@@ -146,3 +235,14 @@ def calendar_grid(data: dict, on_change) -> None:
 def pin_input() -> str | None:
     """확인을 눌렀을 때만 입력값을 돌려준다. 값은 세션에 남지 않는다."""
     return _pin(key="pin", on_submit_change=lambda: None).submit
+
+
+def date_pick(label: str, today: date, last: date, key: str) -> date:
+    """오늘이 선택된 채로 열리고 한국 공휴일이 빨갛게 보이는 날짜 선택. 작년 1월 1일부터 last까지 고른다."""
+    first = date(today.year - 1, 1, 1)
+    picked = _date(key=key, default={"value": today.isoformat()}, on_value_change=lambda: None, data={
+        "label": label, "value": today.isoformat(), "today": today.isoformat(),
+        "min": first.isoformat(), "max": last.isoformat(),
+        "holidays": {day.isoformat(): name for day, name in holidays_between(first, last).items()},
+    }).value
+    return date.fromisoformat(picked)
