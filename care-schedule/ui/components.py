@@ -10,7 +10,7 @@ from datetime import date
 import streamlit as st
 
 from core.holidays_kr import holidays_between
-from ui.style import HOLIDAY, HOURS, HOURS_DONE, LINE, MUTED, PRIMARY, STATE_CSS, TEXT
+from ui.style import HOLIDAY, HOURS, HOURS_DONE, LINE, MEMO, MUTED, PRIMARY, STATE_CSS, TEXT
 
 _logo = st.components.v2.component(
     "care_logo",
@@ -72,6 +72,10 @@ _calendar = st.components.v2.component(
     #grid .today {{ box-shadow: inset 0 0 0 2px {PRIMARY}; }}
     #grid .today .num {{ font-weight: 700; }}
     #grid [aria-pressed="true"] {{ outline: 2px solid {TEXT}; outline-offset: 1px; }}
+    /* 메모가 있는 날: 오른쪽 위 점 */
+    #grid .memo {{ position: relative; }}
+    #grid .memo::after {{ content: ""; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px;
+                          border-radius: 50%; background: {MEMO}; box-shadow: 0 0 0 1.5px #fff; }}
     #grid button:focus-visible, #nav button:focus-visible {{ outline: 3px solid {PRIMARY}; }}
     """,
     js="""
@@ -90,7 +94,8 @@ _calendar = st.components.v2.component(
         if (!cell) return document.createElement("span");
         const button = document.createElement("button");
         button.type = "button";
-        button.className = [cell.state, cell.holiday && "holiday", cell.today && "today"].filter(Boolean).join(" ");
+        button.className = [cell.state, cell.holiday && "holiday", cell.today && "today", cell.memo && "memo"]
+          .filter(Boolean).join(" ");
         button.dataset.date = cell.date;
         button.setAttribute("aria-label", cell.label);
         button.setAttribute("aria-pressed", String(cell.selected));

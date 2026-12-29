@@ -608,3 +608,25 @@ def test_E28_정산할_때_남은_근무_완료_처리(page, server, db):
     expect(dialog).to_have_count(0)
     assert rows(db, "SELECT total_minutes, amount FROM weekly_payments WHERE week_start = '2027-01-11'") == [(1830, 396500)]
     assert page.browser_errors == []
+
+
+def test_E29_메모가_있는_날짜_표시(page, server, db):
+    seed(db)
+    with db.begin() as conn:  # 급여 지급 완료일과 쉬는 날에도 보인다.
+        conn.execute(text("INSERT INTO day_memos (work_date, memo) VALUES ('2027-01-05', '가'), ('2027-01-16', '나')"))
+    open_app(page, server)  # 일반모드
+    calendar(page)
+    dot = "e => getComputedStyle(e, '::after').content !== 'none'"
+    marked = page.locator("button[data-date]").evaluate_all(f"list => list.filter({dot}).map(e => e.dataset.date)")
+    assert marked == ["2027-01-05", "2027-01-13", "2027-01-15", "2027-01-16"]
+    expect(cell(page, "2027-01-13")).to_have_attribute("aria-label", re.compile("메모 있음"))
+    expect(cell(page, "2027-01-14")).not_to_have_attribute("aria-label", re.compile("메모"))
+    shot(page, "memo_dots")
+
+    enter_admin(page)
+    pick(page, "2027-01-13", "1월 13일 (수)")
+    page.get_by_role("button", name="메모 고치기").tap()
+    button(page, "메모 지우기").tap()
+    expect(cell(page, "2027-01-13")).not_to_have_attribute("aria-label", re.compile("메모"))
+    assert not cell(page, "2027-01-13").evaluate(dot)
+    assert page.browser_errors == []

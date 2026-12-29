@@ -51,6 +51,7 @@ def render() -> None:
     versions = service.get_settings()
     holidays = holidays_between(start, end)
     days = service.get_days(start, end)
+    memos = service.get_memos(start, end)
 
     def state_of(day: date) -> str:
         return payroll.day_state(day, days.get(day), service.settings_for(day, versions), day in holidays)
@@ -60,7 +61,7 @@ def render() -> None:
         "title": f"{month.year}년 {month.month}월",
         "names": [WEEKDAYS[-1], *WEEKDAYS[:-1]],  # 일요일부터
         "cells": [None] * (start.isoweekday() % 7) + [
-            _cell(day, days.get(day), state_of(day), holidays.get(day), today, selected)
+            _cell(day, days.get(day), state_of(day), holidays.get(day), today, selected, day in memos)
             for day in payroll.date_span(start, end)
         ],
     }, _on_calendar_change)
@@ -94,17 +95,18 @@ def _legend() -> None:
 
 
 def _cell(day: date, record: WorkDay | None, state: str, holiday: str | None, today: date,
-          selected: date | None) -> dict:
+          selected: date | None, memo: bool) -> dict:
     hours, spoken = "", ""
     off = record is not None and record.status == OFF
     if record and not off:
         spoken = minutes_text(record.minutes)
         hours = short_hours(record.minutes)
     # 근무하는 공휴일은 다른 근무일과 똑같이 보이도록 숫자를 빨갛게 하지 않는다.
-    label = [f"{day.month}월 {day.day}일 {WEEKDAYS[day.weekday()]}요일", holiday, STATE_LABELS[state], spoken]
+    label = [f"{day.month}월 {day.day}일 {WEEKDAYS[day.weekday()]}요일", holiday, STATE_LABELS[state], spoken,
+             "메모 있음" if memo else ""]
     return {
         "date": day.isoformat(), "day": day.day, "state": state, "hours": hours, "note": "휴무" if off else "",
-        "holiday": holiday is not None and not hours, "today": day == today, "selected": day == selected,
+        "holiday": holiday is not None and not hours, "today": day == today, "selected": day == selected, "memo": memo,
         "label": ", ".join(filter(None, label)),
     }
 
