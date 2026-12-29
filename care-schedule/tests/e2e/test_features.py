@@ -630,3 +630,17 @@ def test_E29_메모가_있는_날짜_표시(page, server, db):
     expect(cell(page, "2027-01-13")).not_to_have_attribute("aria-label", re.compile("메모"))
     assert not cell(page, "2027-01-13").evaluate(dot)
     assert page.browser_errors == []
+
+
+def test_E30_누른_날짜에_커서가_남음(page, server, db):
+    seed(db)
+    open_app(page, server)
+    calendar(page)
+    for day, label in (("2027-01-21", "1월 21일 (목)"), ("2027-01-12", "1월 12일 (화)")):
+        cell(page, day).click()  # PC 마우스
+        expect(card(page, "day")).to_contain_text(label)
+        idle(page)
+        page.wait_for_timeout(200)
+        # 달력이 갱신돼도 누른 칸이 그대로 있어야 커서가 첫 칸으로 옮겨 가지 않는다.
+        assert cell(page, day).evaluate("e => e.getRootNode().activeElement === e")
+        assert cell(page, day).evaluate("e => getComputedStyle(e).userSelect") == "none"

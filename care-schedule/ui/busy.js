@@ -21,6 +21,8 @@
     });
     observer.observe(app, { attributes: true, attributeFilter: ["data-test-script-state"] });
     const limit = setTimeout(stop, 30000);  // 연결이 끊긴 경우
+    // 답이 아주 빨리 오면 "실행 중"이 화면에 나타나지 않고 끝난다. 그래도 표시가 남지 않게 한다.
+    timer = setTimeout(stop, 2000);
     button.setAttribute("aria-busy", "true");
     finish = stop;
   };

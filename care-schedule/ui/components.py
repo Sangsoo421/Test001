@@ -58,6 +58,7 @@ _calendar = st.components.v2.component(
     #title {{ font-size: 20px; }}
     #names, #grid {{ display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }}
     #names {{ text-align: center; font-size: 13px; color: {MUTED}; padding: 12px 0 6px; }}
+    #nav, #names, #grid {{ -webkit-user-select: none; user-select: none; caret-color: transparent; }}
     #grid button {{ min-width: 0; min-height: 60px; padding: 0; border-radius: 12px; display: flex;
                     flex-direction: column; align-items: center; justify-content: center; gap: 2px; }}
     #grid .num {{ font-size: 16px; }}
@@ -90,31 +91,35 @@ _calendar = st.components.v2.component(
         cell.textContent = name;
         return cell;
       }));
-      find("#grid").replaceChildren(...data.cells.map((cell) => {
+      // 같은 달이면 칸을 새로 만들지 않고 내용만 바꾼다. 새로 만들면 누른 칸의 커서가 첫 칸으로 옮겨 간다.
+      const old = (cell) => cell && grid.querySelector(`[data-date="${cell.date}"]`);
+      const sameMonth = data.cells.some(old);
+      const cells = data.cells.map((cell) => {
         if (!cell) return document.createElement("span");
-        const button = document.createElement("button");
+        const button = old(cell) ?? document.createElement("button");
         button.type = "button";
         button.className = [cell.state, cell.holiday && "holiday", cell.today && "today", cell.memo && "memo"]
           .filter(Boolean).join(" ");
         button.dataset.date = cell.date;
         button.setAttribute("aria-label", cell.label);
         button.setAttribute("aria-pressed", String(cell.selected));
-        for (const [name, value] of [["num", cell.day], ["hours", cell.hours], ["note", cell.note]]) {
-          if (!value) continue;
-          const span = document.createElement("span");
-          span.className = name;
-          span.textContent = value;
-          button.append(span);
-        }
+        button.replaceChildren(...[["num", cell.day], ["hours", cell.hours], ["note", cell.note]]
+          .filter(([, value]) => value).map(([name, value]) => {
+            const span = document.createElement("span");
+            span.className = name;
+            span.textContent = value;
+            return span;
+          }));
         button.onclick = () => {
-          // 첫 번째 누름에 달력이 다시 그려지므로, 직전에 누른 날짜와 시각은 버튼이 아니라 표에 기록한다.
+          // 누를 때마다 이 함수가 새로 만들어지므로, 직전에 누른 날짜와 시각은 표에 기록한다.
           const now = performance.now(), last = grid.lastTap;
           const double = data.admin && last?.date === cell.date && now - last.at < DOUBLE_MS;
           grid.lastTap = double ? null : { date: cell.date, at: now };
           setTriggerValue(double ? "double" : "pick", cell.date);
         };
         return button;
-      }));
+      });
+      if (!sameMonth) grid.replaceChildren(...cells);
     }
     """,
 )
