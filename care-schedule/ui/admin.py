@@ -6,7 +6,7 @@
 import logging
 import re
 from collections.abc import Callable
-from datetime import date, time
+from datetime import date, time, timedelta
 
 import streamlit as st
 from sqlalchemy.exc import SQLAlchemyError
@@ -306,10 +306,16 @@ def month_tools(month: date) -> None:
     first_monday = payroll.week_start(start)
     days = service.get_days(first_monday, payroll.week_end(end)).values()
     payments = service.get_payments(first_monday, end)
-    mondays = payroll.date_span(first_monday, end)[::7]
+    # 두 달에 걸친 주는 지급 예정일이 있는 달에만 보여준다.
+    week_days = {}
+    for monday in payroll.date_span(first_monday, end)[::7]:
+        week = [d for d in days if payroll.week_start(d.work_date) == monday]
+        working = [d.work_date for d in week if d.status != OFF]
+        if start <= payroll.payday(working or [monday + timedelta(days=4)]) <= end:
+            week_days[monday] = week
+    mondays = list(week_days)
     if all(monday in payments for monday in mondays):
         return
-    week_days = {monday: [d for d in days if payroll.week_start(d.work_date) == monday] for monday in mondays}
     with settle_slot.container(border=True, key="card_settle"):
         st.html(style.head("주별 정산"))
         for monday in mondays:

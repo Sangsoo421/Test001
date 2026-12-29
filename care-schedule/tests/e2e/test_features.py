@@ -879,3 +879,43 @@ def test_E35_세_번_눌러_완료_처리(page, server, db):
     expect(dialog).to_have_count(0)
     has_state(page, "2027-01-18", "scheduled")
     assert page.browser_errors == []
+
+
+def test_E36_두_달에_걸친_주는_지급일이_있는_달에만(page, server, db):
+    seed(db)
+    open_app(page, server)
+    enter_admin(page)
+    calendar(page)
+    weeks = page.locator("[class*=st-key-week_]")
+
+    def shown():
+        return weeks.evaluate_all("list => list.map(e => [...e.classList].find(c => c.startsWith('st-key-week_')).slice(12))")
+
+    def go(month):
+        page.get_by_label("다음 달").tap()
+        expect(page.locator("#title")).to_have_text(month)
+        idle(page)
+
+    assert shown() == ["2026-12-28", "2027-01-11", "2027-01-18", "2027-01-25"]  # 1/4 주는 정산 완료
+    go("2027년 2월")
+    assert shown() == ["2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"]
+    go("2027년 3월")
+    assert shown() == ["2027-03-01", "2027-03-08", "2027-03-15", "2027-03-22"]
+    button(page, re.compile("3월 일정 .*만들기")).tap()
+    has_state(page, "2027-03-31", "scheduled")
+    go("2027년 4월")
+    button(page, re.compile("4월 일정 .*만들기")).tap()
+    has_state(page, "2027-04-02", "scheduled")
+    expect(weeks).to_have_count(5)
+    assert shown() == ["2027-03-29", "2027-04-05", "2027-04-12", "2027-04-19", "2027-04-26"]  # 4/2 금 ~ 4/30 금
+
+    for day in ("2027-04-02", "2027-04-01"):  # 목·금을 쉬면 지급일이 3/31이라 3월로 옮겨 간다.
+        idle(page)
+        page.wait_for_timeout(500)
+        cell(page, day).tap()
+        cell(page, day).tap()
+        has_state(page, day, "off")
+    expect(page.locator(".st-key-week_2027-03-29")).to_have_count(0)
+    page.get_by_label("이전 달").tap()
+    expect(page.locator(".st-key-week_2027-03-29")).to_be_visible()
+    assert page.browser_errors == []
