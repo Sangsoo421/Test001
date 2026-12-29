@@ -103,10 +103,12 @@ def test_E4_E5_E6_달력_표시(page, server, db):
     expect(page.locator("#grid .today")).to_have_attribute("data-date", "2027-01-15")
 
     assert page.locator(".legend span").all_inner_texts() == ["근무 예정", "근무 완료", "급여 지급 완료"]
-    for day, value in (("2027-01-04", "6"), ("2027-01-05", "6.5")):
+    blue, green = "rgb(29, 78, 216)", "rgb(15, 74, 38)"
+    for day, value, color in (("2027-01-04", "6", green), ("2027-01-05", "6.5", green), ("2027-01-11", "6", green),
+                              ("2027-01-14", "6", blue)):
         expect(cell(page, day).locator(".hours")).to_have_text(value)
         assert cell(page, day).locator(".hours").evaluate(
-            "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]") == ["rgb(29, 78, 216)", "rgb(255, 255, 255)"]
+            "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]") == [color, "rgb(255, 255, 255)"]
     expect(cell(page, "2027-01-20").locator(".hours")).to_have_count(0)
     expect(cell(page, "2027-01-20")).to_contain_text("휴무")
 

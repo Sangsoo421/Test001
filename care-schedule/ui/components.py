@@ -9,7 +9,7 @@ from datetime import date
 import streamlit as st
 
 from core.holidays_kr import holidays_between
-from ui.style import HOLIDAY, HOURS, LINE, MUTED, PRIMARY, STATE_CSS, TEXT
+from ui.style import HOLIDAY, HOURS, HOURS_DONE, LINE, MUTED, PRIMARY, STATE_CSS, TEXT
 
 _logo = st.components.v2.component(
     "care_logo",
@@ -62,6 +62,7 @@ _calendar = st.components.v2.component(
     #grid .num {{ font-size: 16px; }}
     #grid .hours {{ box-sizing: border-box; min-width: 26px; height: 26px; line-height: 26px; padding: 0 5px;
                     border-radius: 13px; background: {HOURS}; color: #fff; font-size: 14px; font-weight: 700; }}
+    #grid .completed .hours, #grid .paid .hours {{ background: {HOURS_DONE}; }}
     #grid .note {{ font-size: 12px; line-height: 26px; white-space: nowrap; }}
     {STATE_CSS}
     #grid .none {{ box-shadow: inset 0 0 0 1px {LINE}; }}

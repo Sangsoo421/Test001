@@ -13,6 +13,7 @@ MUTED = "#5B6470"
 LINE = "#E4E9F0"
 HOLIDAY = "#C81E1E"
 HOURS = "#1D4ED8"  # 달력 칸의 근무시간 동그라미
+HOURS_DONE = "#0F4A26"  # 근무 완료와 급여 지급 완료 날의 동그라미
 PRIMARY = "#2F62D9"  # .streamlit/config.toml의 primaryColor와 같은 값
 
 # 상태: (글자, 배경). 모두 대비 4.5:1 이상.
