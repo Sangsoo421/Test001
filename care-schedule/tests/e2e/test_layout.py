@@ -46,6 +46,10 @@ PROBLEMS = """() => {
 }"""
 
 
+def idle(page):
+    expect(page.locator("[data-testid=stApp][data-test-script-state=notRunning]")).to_be_visible()
+
+
 def check(page, name):
     expect(page.locator("[data-testid=stApp][data-test-script-state=notRunning]")).to_be_visible()
     page.wait_for_timeout(250)
@@ -93,7 +97,9 @@ def test_E17_화면_폭(page, server, db, width):
     page.get_by_role("dialog").locator("#open").tap()
     expect(page.get_by_role("dialog").locator("button[data-pick='2027-01-15']")).to_be_visible()
     check(page, "date_dialog")
+    idle(page)
     page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)  # 날짜 고르기에도 #title이 있다.
 
     for _ in range(4):  # 6주에 걸치고 일정이 없는 2027년 5월
         before = page.locator("#title").inner_text()

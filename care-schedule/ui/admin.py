@@ -236,10 +236,13 @@ def _memo_dialog(day: date, memo: str) -> None:
 # ── 월별 생성과 주별 정산 ───────────────────────────────────────────────
 
 def month_tools(month: date) -> None:
-    """할 일이 있는 상자만 보여준다. 만들 일정이 없거나 정산이 끝난 주는 숨긴다."""
+    """할 일이 있는 상자만 보여준다. 만들 일정이 없거나 정산이 끝난 주는 숨긴다.
+
+    숨긴 상자의 자리도 st.empty로 잡아 둔다. 자리가 밀리면 바뀌는 동안 같은 상자가 두 개로 보인다."""
+    create_slot, settle_slot = st.empty(), st.empty()
     count = service.count_creatable(month.year, month.month)
     if count:
-        with st.container(border=True, key="card_create"):
+        with create_slot.container(border=True, key="card_create"):
             st.html(style.head("월별 기본 일정"))
             st.write(f"일정이 없는 기본 근무일 {count}일에 예정 일정을 만들어요.")
             if st.button(f"{month.month}월 일정 {count}일 만들기", width="stretch", key="create_month"):
@@ -250,13 +253,16 @@ def month_tools(month: date) -> None:
     first_monday = payroll.week_start(start)
     days = service.get_days(first_monday, payroll.week_end(end)).values()
     payments = service.get_payments(first_monday, end)
-    unpaid = [monday for monday in payroll.date_span(first_monday, end)[::7] if monday not in payments]
-    if not unpaid:
+    mondays = payroll.date_span(first_monday, end)[::7]
+    if all(monday in payments for monday in mondays):
         return
-    with st.container(border=True, key="card_settle"):
+    with settle_slot.container(border=True, key="card_settle"):
         st.html(style.head("주별 정산"))
-        for monday in unpaid:
-            with st.container(border=True, key=f"week_{monday}"):
+        for monday in mondays:
+            slot = st.empty()
+            if monday in payments:
+                continue
+            with slot.container(border=True, key=f"week_{monday}"):
                 _week_row(monday, [d for d in days if payroll.week_start(d.work_date) == monday])
 
 

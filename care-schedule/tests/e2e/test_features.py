@@ -46,6 +46,7 @@ def rows(db, sql):
 
 
 def set_time(page, label, value, root=None):
+    idle(page)  # 저장 직후 입력창이 새로 그려지면 열어 둔 목록이 닫힌다.
     (root or page).get_by_role("combobox", name=label).tap()
     page.get_by_role("option", name=value, exact=True).tap()
 
