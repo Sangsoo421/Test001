@@ -1,6 +1,7 @@
-# 아래 두 설정은 무료 서버의 적은 CPU를 아낀다. 코드를 고치면 서버를 다시 켜야 한다.
+# 무료 서버의 적은 CPU와 먼 거리에 맞춘 설정. 코드를 고치면 서버를 다시 켜야 한다.
 [server]
 fileWatcherType = "none"  # 파일이 바뀌는지 감시하지 않는다.
+enableWebsocketCompression = true  # 화면 정보를 압축해, 멀리 있는 서버에서 한 번에 받게 한다.
 headless = true
 enableStaticServing = true
 
