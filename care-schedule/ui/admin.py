@@ -191,13 +191,19 @@ def toggle_work_by_double_tap(day: date, record: WorkDay | None, rest: bool) -> 
         _submit(lambda: service.restore_day(day, is_admin=is_admin()), f"{day_text(day)}에 근무를 추가했어요.")
     elif record.status == COMPLETED:
         _cannot_change_dialog(f"{day_text(day)}은 근무 완료된 날이에요. "
-                              "바꾸려면 아래에서 '예정으로 되돌리기'를 먼저 눌러 주세요.")
+                              "날짜를 빠르게 세 번 누르면 근무 예정으로 돌아가요.")
     elif record.status == OFF:
         _submit(lambda: service.restore_day(day, is_admin=is_admin()), f"{day_text(day)}을 근무 예정으로 되돌렸어요.")
     elif rest:
         _submit(lambda: service.cancel_day(day, is_admin=is_admin()), f"{day_text(day)}을 원래 쉬는 날로 되돌렸어요.")
     else:
         _submit(lambda: service.set_day_off(day, is_admin=is_admin()), f"{day_text(day)}을 휴무로 바꿨어요.")
+
+
+def reopen_by_triple_tap(day: date, record: WorkDay | None) -> None:
+    """달력에서 근무 완료일을 세 번 누르면 시간은 그대로 두고 근무 예정으로 되돌린다."""
+    if is_admin() and record and record.status == COMPLETED and not record.payment_id:
+        _submit(lambda: service.reopen_day(day, is_admin=is_admin()), f"{day_text(day)}을 근무 예정으로 되돌렸어요.")
 
 
 def _schedule_editor(day: date, record: WorkDay | None, settings: Settings) -> None:

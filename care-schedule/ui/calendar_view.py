@@ -22,6 +22,8 @@ def _on_calendar_change() -> None:
         state.cal_day = date.fromisoformat(event["pick"])
     if event.get("double"):
         state.cal_day = state.cal_double = date.fromisoformat(event["double"])
+    if event.get("triple"):
+        state.cal_day = state.cal_triple = date.fromisoformat(event["triple"])
     if event.get("move") in (-1, 1):
         month = state.cal_month
         index = month.year * 12 + month.month - 1 + event["move"]
@@ -69,6 +71,9 @@ def render() -> None:
     if doubled:
         rest = not payroll.is_default_workday(doubled, service.settings_for(doubled, versions), doubled in holidays)
         admin.toggle_work_by_double_tap(doubled, days.get(doubled), rest)
+    tripled = st.session_state.pop("cal_triple", None)
+    if tripled:
+        admin.reopen_by_triple_tap(tripled, days.get(tripled))
     _legend()
 
     if selected:

@@ -113,9 +113,19 @@ _calendar = st.components.v2.component(
         button.onclick = () => {
           // 누를 때마다 이 함수가 새로 만들어지므로, 직전에 누른 날짜와 시각은 표에 기록한다.
           const now = performance.now(), last = grid.lastTap;
-          const double = data.admin && last?.date === cell.date && now - last.at < DOUBLE_MS;
-          grid.lastTap = double ? null : { date: cell.date, at: now };
-          setTriggerValue(double ? "double" : "pick", cell.date);
+          const again = data.admin && last?.date === cell.date && now - last.at < DOUBLE_MS;
+          const count = again ? last.count + 1 : 1;
+          clearTimeout(grid.waiting);
+          grid.lastTap = { date: cell.date, at: now, count };
+          if (count > 3) return;  // 되돌린 뒤 이어서 누른 것은 무시한다.
+          if (count === 3) return setTriggerValue(cell.state === "completed" ? "triple" : "double", cell.date);
+          if (count === 1) return setTriggerValue("pick", cell.date);
+          if (["completed", "paid"].includes(cell.state)) {  // 세 번째 누름이 올 수 있으니 잠깐 기다린다.
+            grid.waiting = setTimeout(() => setTriggerValue("double", cell.date), DOUBLE_MS);
+          } else {
+            grid.lastTap = null;
+            setTriggerValue("double", cell.date);
+          }
         };
         return button;
       });
@@ -266,10 +276,11 @@ def logo() -> bool:
 
 
 def calendar_grid(data: dict, on_change) -> None:
-    """날짜를 고르거나 달을 옮기면 on_change가 st.session_state["calendar"]의 pick, double, move를 읽는다.
+    """날짜를 고르거나 달을 옮기면 on_change가 st.session_state["calendar"]의 pick, double, triple, move를 읽는다.
 
-    double은 관리자모드에서 같은 날짜를 빠르게 두 번 눌렀을 때만 온다."""
-    _calendar(key="calendar", data=data, on_pick_change=on_change, on_double_change=on_change, on_move_change=on_change)
+    double은 관리자모드에서 같은 날짜를 빠르게 두 번, triple은 근무 완료일을 세 번 눌렀을 때만 온다."""
+    _calendar(key="calendar", data=data, on_pick_change=on_change, on_double_change=on_change,
+              on_triple_change=on_change, on_move_change=on_change)
 
 
 def pin_input(tries: int, on_submit: Callable[[], None]) -> None:

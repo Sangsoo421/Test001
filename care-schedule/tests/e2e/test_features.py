@@ -644,3 +644,49 @@ def test_E30_누른_날짜에_커서가_남음(page, server, db):
         # 달력이 갱신돼도 누른 칸이 그대로 있어야 커서가 첫 칸으로 옮겨 가지 않는다.
         assert cell(page, day).evaluate("e => e.getRootNode().activeElement === e")
         assert cell(page, day).evaluate("e => getComputedStyle(e).userSelect") == "none"
+
+
+def test_E31_세_번_눌러_완료_되돌리기(page, server, db):
+    seed(db)
+    with db.begin() as conn:  # 고친 시간이 그대로 남는지 본다.
+        conn.execute(text("UPDATE work_days SET pm_end = '19:00' WHERE work_date = '2027-01-12'"))
+    open_app(page, server)
+    calendar(page)
+    dialog = page.get_by_role("dialog")
+
+    def tap(day, times, gap=0):
+        idle(page)
+        page.wait_for_timeout(500)
+        for _ in range(times):
+            cell(page, day).tap()
+            page.wait_for_timeout(gap)
+
+    tap("2027-01-12", 3)  # 일반모드에서는 아무 일도 없다.
+    idle(page)
+    has_state(page, "2027-01-12", "completed")
+
+    enter_admin(page)
+    query = "SELECT status, am_start, pm_end, hourly_wage FROM work_days WHERE work_date = '2027-01-12'"
+    before = rows(db, query)[0]
+    tap("2027-01-12", 3, gap=250)  # 사람이 누르는 빠르기
+    has_state(page, "2027-01-12", "scheduled")
+    assert rows(db, query) == [("scheduled", *before[1:])]
+    expect(dialog).to_have_count(0)
+
+    tap("2027-01-11", 6)  # 더 많이 눌러도 휴무까지 가지 않는다.
+    has_state(page, "2027-01-11", "scheduled")
+    page.wait_for_timeout(700)
+    idle(page)
+    has_state(page, "2027-01-11", "scheduled")
+    expect(dialog).to_have_count(0)
+
+    tap("2027-01-13", 2)  # 두 번이면 방법을 알려준다.
+    expect(dialog).to_contain_text("세 번 누르면")
+    dialog.get_by_role("button", name="확인").tap()
+    expect(dialog).to_have_count(0)
+    has_state(page, "2027-01-13", "completed")
+
+    tap("2027-01-05", 3)  # 급여 지급 완료일은 안내만 하고 그대로다.
+    expect(dialog).to_contain_text("지급 취소")
+    has_state(page, "2027-01-05", "paid")
+    assert page.browser_errors == []
