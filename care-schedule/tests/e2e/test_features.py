@@ -703,11 +703,12 @@ def test_E32_일반모드에서_볼_수_있는_달(page, server, db, last):
     calendar(page)
     title, before, after = page.locator("#title"), page.get_by_label("이전 달"), page.get_by_label("다음 달")
     expect(title).to_have_text("2027년 1월")
-    before.tap()
-    expect(title).to_have_text("2026년 12월")  # 지난달은 한 달만 보인다.
-    expect(before).to_be_disabled()
-    after.tap()
-    expect(title).to_have_text("2027년 1월")
+    for month in ("2026년 12월", "2026년 11월"):  # 지난달은 모두 볼 수 있다.
+        before.tap()
+        expect(title).to_have_text(month)
+    for month in ("2026년 12월", "2027년 1월"):
+        after.tap()
+        expect(title).to_have_text(month)
     for month in ("2027년 2월", "2027년 3월"):
         after.tap()
         expect(title).to_have_text(month)
@@ -721,8 +722,8 @@ def test_E32_일반모드에서_볼_수_있는_달(page, server, db, last):
     enter_admin(page)  # 관리자모드는 제한이 없다.
     page.get_by_role("tab", name="홈").tap()
     calendar(page)
-    for month in ("2026년 12월", "2026년 11월"):
-        before.tap()
+    for month in ("2027년 2월", "2027년 3월", "2027년 4월"):
+        after.tap()
         expect(title).to_have_text(month)
     button(page, "종료").tap()
     expect(title).to_have_text("2027년 1월")  # 볼 수 없는 달에서 종료하면 이번 달로 온다.

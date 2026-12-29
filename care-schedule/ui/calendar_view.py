@@ -33,10 +33,8 @@ def _on_calendar_change() -> None:
 
 
 def _month_limits(today: date) -> tuple[date, date]:
-    """볼 수 있는 첫 달과 마지막 달. 일반모드는 지난달부터 가까운 일정까지만 보여준다."""
-    if admin.is_admin():
-        return FIRST_MONTH, LAST_MONTH
-    return payroll.add_months(today.replace(day=1), -1), service.last_open_month(today)
+    """볼 수 있는 첫 달과 마지막 달. 일반모드는 앞으로의 일정을 가까운 달까지만 보여준다."""
+    return FIRST_MONTH, LAST_MONTH if admin.is_admin() else service.last_open_month(today)
 
 
 def show_today() -> None:
