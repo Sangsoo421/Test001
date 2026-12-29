@@ -13,7 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from core import auth, payroll, service
 from core.clock import today_kst
-from core.payroll import COMPLETED, OFF, PAID, Settings, TimeRange, WorkDay
+from core.payroll import COMPLETED, OFF, PAID, SCHEDULED, Settings, TimeRange, WorkDay
 from core.service import RuleError
 from ui import style
 from ui.components import date_pick, pin_input
@@ -274,6 +274,7 @@ def month_tools(month: date) -> None:
     mondays = payroll.date_span(first_monday, end)[::7]
     if all(monday in payments for monday in mondays):
         return
+    week_days = {monday: [d for d in days if payroll.week_start(d.work_date) == monday] for monday in mondays}
     with settle_slot.container(border=True, key="card_settle"):
         st.html(style.head("주별 정산"))
         for monday in mondays:
@@ -281,7 +282,11 @@ def month_tools(month: date) -> None:
             if monday in payments:
                 continue
             with slot.container(border=True, key=f"week_{monday}"):
-                _week_row(monday, [d for d in days if payroll.week_start(d.work_date) == monday])
+                _week_row(monday, week_days[monday])
+
+    completed = st.session_state.pop("settle_next", None)  # 방금 남은 근무를 완료 처리한 주
+    if completed in week_days and completed not in payments:
+        _settle_dialog(completed, week_days[completed])
 
 
 def _payment_info(day: date) -> None:
@@ -308,11 +313,35 @@ def _week_row(monday: date, week: list[WorkDay]) -> None:
         ("확정 급여", won(total.confirmed_pay), True),
     ] if total.expected_days else []
     st.html(style.head(period) + style.facts(rows))
-    reason = payroll.settle_block_reason(week, None)
+    left = [d for d in week if d.status == SCHEDULED]
+    coming = sum(d.work_date > today_kst() for d in left)
+    if coming:
+        reason = f"아직 지나지 않은 근무가 {coming}일 있어요."
+    elif left:
+        reason = None  # 누르면 남은 근무를 완료 처리할지 먼저 묻는다.
+        st.caption(f"완료 처리하지 않은 근무가 {len(left)}일 있어요.")
+    else:
+        reason = payroll.settle_block_reason(week, None)
     if reason:
         st.caption(reason)
     if st.button("정산하기", type="primary", disabled=reason is not None, width="stretch", key=f"settle_{monday}"):
-        _settle_dialog(monday, week)
+        if left:
+            _complete_week_dialog(monday, left)
+        else:
+            _settle_dialog(monday, week)
+
+
+@st.dialog("근무 완료 확인")
+def _complete_week_dialog(monday: date, left: list[WorkDay]) -> None:
+    st.write(f"아직 완료 처리하지 않은 근무가 {len(left)}일 있어요. 아래 시간 그대로 근무 완료로 처리할까요?")
+    st.html(style.facts([(day_text(d.work_date), f"{hours_text(d.minutes)} · {won(d.pay)}", False) for d in left]))
+    st.caption("시간이 달랐거나 쉰 날이 있으면 '아니요'를 누르고 그 날짜를 먼저 고쳐 주세요.")
+    if st.button("네, 완료 처리할게요", type="primary", width="stretch", key="complete_week_yes"):
+        st.session_state.settle_next = monday  # 이어서 정산 창을 연다.
+        _submit(lambda: service.complete_week(monday, is_admin=is_admin()), f"{len(left)}일을 근무 완료로 처리했어요.")
+        del st.session_state.settle_next  # 저장하지 못했을 때만 여기까지 온다.
+    if st.button("아니요", width="stretch", key="complete_week_no"):
+        st.rerun()
 
 
 @st.dialog("주별 정산")

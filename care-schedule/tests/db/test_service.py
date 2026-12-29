@@ -296,6 +296,7 @@ def test_D14_관리자가_아니면_모든_저장_거부():
         "complete_day": lambda a: service.complete_day(target, AM, PM, is_admin=a),
         "reopen_day": lambda a: service.reopen_day(target, is_admin=a),
         "restore_day": lambda a: service.restore_day(target, is_admin=a),
+        "complete_week": lambda a: service.complete_week(d("2027-01-11"), is_admin=a),
         "set_day_off": lambda a: service.set_day_off(target, is_admin=a),
         "cancel_day": lambda a: service.cancel_day(target, is_admin=a),
         "save_memo": lambda a: service.save_memo(target, "메모", is_admin=a),
@@ -440,3 +441,27 @@ def test_저장_중_연결이_끊기면_저장되지_않음():
     assert day(target) is None
     service.set_day_off(target, is_admin=True)
     assert day(target).status == OFF
+
+
+def test_남은_근무를_한꺼번에_완료():
+    custom = (time(16, 0), time(18, 0))
+    complete("2027-01-11", pm=custom)
+    service.save_day(d("2027-01-12"), AM, custom, is_admin=True)
+    service.save_day(d("2027-01-14"), AM, PM, is_admin=True)
+    service.save_day(d("2027-01-13"), AM, PM, is_admin=True)
+    service.set_day_off(d("2027-01-13"), is_admin=True)
+    before = {name: day(name).pay for name in ("2027-01-11", "2027-01-12", "2027-01-14")}
+
+    service.save_day(d("2027-01-17"), AM, None, is_admin=True)  # 아직 오지 않은 날이 있으면 아무것도 바꾸지 않는다.
+    with pytest.raises(RuleError, match="지나지 않은"):
+        service.complete_week(d("2027-01-11"), is_admin=True)
+    assert day("2027-01-12").status == SCHEDULED
+    service.cancel_day(d("2027-01-17"), is_admin=True)
+
+    assert service.complete_week(d("2027-01-11"), is_admin=True) == 2
+    assert {name: day(name).pay for name in before} == before  # 시간과 시급은 그대로다.
+    assert [day(name).status for name in before] == [COMPLETED] * 3
+    assert day("2027-01-13").status == OFF
+    assert service.settle_week(d("2027-01-11"), TODAY, is_admin=True).amount == sum(before.values())
+    with pytest.raises(RuleError, match="정산된"):
+        service.complete_week(d("2027-01-11"), is_admin=True)

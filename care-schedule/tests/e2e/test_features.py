@@ -236,7 +236,7 @@ def test_E12_E19_정산과_지급_취소(page, server, db):
     has_state(page, "2027-01-04", "paid")
     assert rows(db, "SELECT week_start, amount, paid_on FROM weekly_payments") == [
         (date(2027, 1, 4), 396500, date(2027, 1, 15))]
-    expect(page.locator(".st-key-week_2027-01-11").get_by_role("button", name="정산하기")).to_be_disabled()
+    expect(page.locator(".st-key-week_2027-01-18").get_by_role("button", name="정산하기")).to_be_disabled()
     pick(page, "2027-01-04", "1월 4일 (월)")
     expect(button(page, "수정 저장")).to_have_count(0)
     expect(card(page, "day")).to_contain_text("급여 지급 완료")
@@ -542,4 +542,38 @@ def test_E27_모든_버튼의_대기_표시(page, server, db):
     expect(button(page, "수정 저장")).to_be_visible()
     button(page, "종료").tap()
     expect(page.locator(".st-key-admin_bar")).to_have_count(0)
+    assert page.browser_errors == []
+
+
+def test_E28_정산할_때_남은_근무_완료_처리(page, server, db):
+    seed(db)
+    open_app(page, server)
+    enter_admin(page)
+    calendar(page)
+    dialog, week = page.get_by_role("dialog"), page.locator(".st-key-week_2027-01-11")
+    later = page.locator(".st-key-week_2027-01-18")
+    expect(later).to_contain_text("아직 지나지 않은 근무가 4일 있어요.")
+    expect(later.get_by_role("button", name="정산하기")).to_be_disabled()
+
+    week.get_by_role("button", name="정산하기").tap()
+    for value in ("2일 있어요", "1월 14일 (목)", "6시간 · 78,000원", "1월 15일 (금)", "6.5시간 · 84,500원"):
+        expect(dialog).to_contain_text(value)
+    shot(page, "complete_week")
+    button(page, "아니요").tap()
+    expect(dialog).to_have_count(0)
+    has_state(page, "2027-01-14", "scheduled")
+
+    idle(page)
+    week.get_by_role("button", name="정산하기").tap()
+    button(page, "네, 완료 처리할게요").tap()
+    confirm = dialog.get_by_role("button", name="지급 완료 처리")  # 이어서 정산 창이 열린다.
+    expect(confirm).to_be_visible()
+    expect(dialog).to_contain_text("5일 · 30.5시간")
+    expect(dialog).to_contain_text("396,500원")
+    has_state(page, "2027-01-15", "completed")
+    assert rows(db, "SELECT count(*) FROM weekly_payments") == [(1,)]  # 아직 지급 완료는 아니다.
+    confirm.tap()
+    has_state(page, "2027-01-15", "paid")
+    expect(dialog).to_have_count(0)
+    assert rows(db, "SELECT total_minutes, amount FROM weekly_payments WHERE week_start = '2027-01-11'") == [(1830, 396500)]
     assert page.browser_errors == []

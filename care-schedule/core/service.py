@@ -6,7 +6,7 @@
 import time
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from threading import Lock
 
@@ -299,6 +299,18 @@ def complete_day(day: date, am: TimeRange | None, pm: TimeRange | None, *, is_ad
         if day > today_kst():
             raise RuleError("아직 지나지 않은 날짜는 완료할 수 없어요.")
         _put_working_day(tx, day, am, pm, COMPLETED)
+
+
+def complete_week(week_start: date, *, is_admin: bool) -> int:
+    """그 주에 남은 근무 예정을 등록된 시간 그대로 모두 완료 처리한다."""
+    with _writing(is_admin) as tx:
+        _get_unpaid(tx.data, week_start)
+        week = _between(tx.data.days, week_start, payroll.week_end(week_start)).values()
+        left = [day for day in week if day.status == SCHEDULED]
+        if any(day.work_date > today_kst() for day in left):
+            raise RuleError("아직 지나지 않은 근무가 있어서 완료할 수 없어요.")
+        _put_days(tx.conn, [replace(day, status=COMPLETED) for day in left])
+        return len(left)
 
 
 def restore_day(day: date, *, is_admin: bool) -> None:
