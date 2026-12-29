@@ -238,12 +238,15 @@ def test_E12_E19_정산과_지급_취소(page, server, db):
     pick(page, "2027-01-04", "1월 4일 (월)")
     expect(button(page, "수정 저장")).to_have_count(0)
     expect(card(page, "day")).to_contain_text("급여 지급 완료")
-    expect(week).to_contain_text("1월 15일 (금)")
+    expect(week).to_have_count(0)
+    for value in ("1월 4일 ~ 1월 10일", "30.5시간", "1월 15일 (금)", "396,500원"):
+        expect(card(page, "day")).to_contain_text(value)
 
-    week.get_by_role("button", name="지급 취소").tap()
+    card(page, "day").get_by_role("button", name="지급 취소").tap()
     dialog.get_by_role("button", name="지급 취소").tap()
     has_state(page, "2027-01-04", "completed")
     assert rows(db, "SELECT count(*) FROM weekly_payments") == [(0,)]
+    expect(week.get_by_role("button", name="정산하기")).to_be_enabled()  # 정산 상자가 다시 나온다.
 
 
 def test_E13_기본_설정(page, server, db):

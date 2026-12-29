@@ -95,7 +95,9 @@ def test_전체_흐름(page, server, db):
     shot(page, "calendar_admin")
 
     # 지급 취소 → 연한 초록, 다시 정산 → 진한 초록
-    week.get_by_role("button", name="지급 취소").tap()
+    expect(week).to_have_count(0)  # 정산이 끝난 주와 만들 일정이 없는 상자는 숨긴다.
+    expect(page.locator(".st-key-card_create")).to_have_count(0)
+    page.locator(".st-key-card_day").get_by_role("button", name="지급 취소").tap()
     dialog.get_by_role("button", name="지급 취소").tap()
     expect(cell(page, "2027-01-05")).to_have_class(re.compile("completed"))
     week.get_by_role("button", name="정산하기").tap()

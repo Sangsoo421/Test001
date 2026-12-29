@@ -13,7 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from core import auth, payroll, service
 from core.clock import today_kst
-from core.payroll import COMPLETED, OFF, PAID, Payment, Settings, TimeRange, WorkDay
+from core.payroll import COMPLETED, OFF, PAID, Settings, TimeRange, WorkDay
 from core.service import RuleError
 from ui import style
 from ui.components import date_pick, pin_input
@@ -150,7 +150,7 @@ def _settings_dialog() -> None:
 def day_editor(day: date, record: WorkDay | None, state: str, settings: Settings) -> None:
     st.divider()
     if state == PAID:
-        st.info("정산된 근무예요. 고치려면 아래 주별 정산에서 지급을 먼저 취소해 주세요.")
+        _payment_info(day)
     else:
         _schedule_editor(day, record, settings)
 
@@ -168,7 +168,7 @@ def day_off_by_double_tap(day: date, record: WorkDay | None) -> None:
         return
     if record.payment_id:
         _cannot_off_dialog(f"{day_text(day)}은 급여 지급까지 끝난 날이에요. "
-                           "바꾸려면 주별 정산에서 지급을 먼저 취소해 주세요.")
+                           "바꾸려면 아래에서 '지급 취소'를 먼저 눌러 주세요.")
     elif record.status == COMPLETED:
         _cannot_off_dialog(f"{day_text(day)}은 근무 완료된 날이에요. "
                            "바꾸려면 아래에서 '예정으로 되돌리기'를 먼저 눌러 주세요.")
@@ -236,50 +236,55 @@ def _memo_dialog(day: date, memo: str) -> None:
 # ── 월별 생성과 주별 정산 ───────────────────────────────────────────────
 
 def month_tools(month: date) -> None:
-    with st.container(border=True, key="card_create"):
-        st.html(style.head("월별 기본 일정"))
-        count = service.count_creatable(month.year, month.month)
-        if count:
+    """할 일이 있는 상자만 보여준다. 만들 일정이 없거나 정산이 끝난 주는 숨긴다."""
+    count = service.count_creatable(month.year, month.month)
+    if count:
+        with st.container(border=True, key="card_create"):
+            st.html(style.head("월별 기본 일정"))
             st.write(f"일정이 없는 기본 근무일 {count}일에 예정 일정을 만들어요.")
-        else:
-            st.write("새로 만들 일정이 없어요.")
-        if st.button(f"{month.month}월 일정 {count}일 만들기", disabled=not count, width="stretch", key="create_month"):
-            _submit(lambda: service.create_month(month.year, month.month, is_admin=is_admin()),
-                    f"{month.month}월 기본 일정을 만들었어요.")
+            if st.button(f"{month.month}월 일정 {count}일 만들기", width="stretch", key="create_month"):
+                _submit(lambda: service.create_month(month.year, month.month, is_admin=is_admin()),
+                        f"{month.month}월 기본 일정을 만들었어요.")
 
     start, end = payroll.month_range(month.year, month.month)
     first_monday = payroll.week_start(start)
     days = service.get_days(first_monday, payroll.week_end(end)).values()
     payments = service.get_payments(first_monday, end)
+    unpaid = [monday for monday in payroll.date_span(first_monday, end)[::7] if monday not in payments]
+    if not unpaid:
+        return
     with st.container(border=True, key="card_settle"):
         st.html(style.head("주별 정산"))
-        for monday in payroll.date_span(first_monday, end)[::7]:
-            week = [d for d in days if payroll.week_start(d.work_date) == monday]
+        for monday in unpaid:
             with st.container(border=True, key=f"week_{monday}"):
-                _week_row(monday, week, payments.get(monday))
+                _week_row(monday, [d for d in days if payroll.week_start(d.work_date) == monday])
 
 
-def _week_row(monday: date, week: list[WorkDay], payment: Payment | None) -> None:
+def _payment_info(day: date) -> None:
+    """지급 완료된 날짜 아래에 그 주의 지급 내역과 취소 버튼을 보여준다."""
+    monday = payroll.week_start(day)
+    payment = service.get_payments(monday, monday)[monday]
+    st.html(style.head("이 주의 급여 지급") + style.sub(period_text(monday, payroll.week_end(monday))) + style.facts([
+        ("근무시간", hours_text(payment.total_minutes), False),
+        ("지급일", day_text(payment.paid_on), False),
+        ("지급 금액", won(payment.amount), True),
+    ]))
+    st.caption("근무 내용을 고치려면 지급을 먼저 취소해 주세요.")
+    if st.button("지급 취소", width="stretch", key=f"unpay_{monday}"):
+        _confirm(f"{won(payment.amount)} 지급 완료를 취소할까요? 그 주의 근무일은 모두 근무 완료 상태로 돌아가요.",
+                 "지급 취소", lambda: service.cancel_payment(payment.id, is_admin=is_admin()),
+                 "지급을 취소했어요.")
+
+
+def _week_row(monday: date, week: list[WorkDay]) -> None:
     period = period_text(monday, payroll.week_end(monday))
-    if payment:
-        st.html(style.head(period, '<span class="badge paid">지급 완료</span>') + style.facts([
-            ("근무시간", hours_text(payment.total_minutes), False),
-            ("지급일", day_text(payment.paid_on), False),
-            ("지급 금액", won(payment.amount), True),
-        ]))
-        if st.button("지급 취소", width="stretch", key=f"unpay_{monday}"):
-            _confirm(f"{won(payment.amount)} 지급 완료를 취소할까요? 근무일은 완료(미지급) 상태로 돌아가요.",
-                     "지급 취소", lambda: service.cancel_payment(payment.id, is_admin=is_admin()),
-                     "지급을 취소했어요.")
-        return
-
     total = payroll.totals(week)
     rows = [
         ("완료한 근무", f"{total.confirmed_days}일 / {total.expected_days}일", False),
         ("확정 급여", won(total.confirmed_pay), True),
     ] if total.expected_days else []
     st.html(style.head(period) + style.facts(rows))
-    reason = payroll.settle_block_reason(week, payment)
+    reason = payroll.settle_block_reason(week, None)
     if reason:
         st.caption(reason)
     if st.button("정산하기", type="primary", disabled=reason is not None, width="stretch", key=f"settle_{monday}"):
