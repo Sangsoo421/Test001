@@ -13,7 +13,7 @@ from ui.style import HOLIDAY, HOURS, HOURS_DONE, LINE, MUTED, PRIMARY, STATE_CSS
 
 _logo = st.components.v2.component(
     "care_logo",
-    html="<button type='button' id='logo'><img src='/app/static/icon-192.png' alt='' width='32' height='32'>우리집 돌봄 스케줄</button>",
+    html="<button type='button' id='logo'><img src='/app/static/icon-192.png' alt='' width='32' height='32'>선우네 돌봄 스케쥴</button>",
     css="""
     #logo { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 0;
             min-height: 48px; color: inherit; font: inherit; font-size: 19px; font-weight: 700;
@@ -75,7 +75,8 @@ _calendar = st.components.v2.component(
     """,
     js="""
     export default function ({ parentElement, data, setTriggerValue }) {
-      const find = (selector) => parentElement.querySelector(selector);
+      const DOUBLE_MS = 450;
+      const find = (selector) => parentElement.querySelector(selector), grid = find("#grid");
       find("#title").textContent = data.title;
       find("#prev").onclick = () => setTriggerValue("move", -1);
       find("#next").onclick = () => setTriggerValue("move", 1);
@@ -99,7 +100,13 @@ _calendar = st.components.v2.component(
           span.textContent = value;
           button.append(span);
         }
-        button.onclick = () => setTriggerValue("pick", cell.date);
+        button.onclick = () => {
+          // 첫 번째 누름에 달력이 다시 그려지므로, 직전에 누른 날짜와 시각은 버튼이 아니라 표에 기록한다.
+          const now = performance.now(), last = grid.lastTap;
+          const double = data.admin && last?.date === cell.date && now - last.at < DOUBLE_MS;
+          grid.lastTap = double ? null : { date: cell.date, at: now };
+          setTriggerValue(double ? "double" : "pick", cell.date);
+        };
         return button;
       }));
     }
@@ -229,8 +236,10 @@ def logo() -> bool:
 
 
 def calendar_grid(data: dict, on_change) -> None:
-    """날짜를 고르거나 달을 옮기면 on_change가 st.session_state["calendar"]의 pick, move를 읽는다."""
-    _calendar(key="calendar", data=data, on_pick_change=on_change, on_move_change=on_change)
+    """날짜를 고르거나 달을 옮기면 on_change가 st.session_state["calendar"]의 pick, double, move를 읽는다.
+
+    double은 관리자모드에서 같은 날짜를 빠르게 두 번 눌렀을 때만 온다."""
+    _calendar(key="calendar", data=data, on_pick_change=on_change, on_double_change=on_change, on_move_change=on_change)
 
 
 def pin_input() -> str | None:

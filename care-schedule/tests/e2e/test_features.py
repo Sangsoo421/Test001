@@ -90,8 +90,8 @@ def test_E3_근무가_없는_오늘(page, server, expected):
 
 
 def test_E4_E5_E6_달력_표시(page, server, db):
-    open_app(page, server)
     seed(db)
+    open_app(page, server)
     calendar(page)
     colors = {"2027-01-14": (227, 238, 255), "2027-01-11": (221, 245, 230), "2027-01-04": (127, 207, 152),
               "2027-01-20": (241, 243, 245), "2027-01-02": (241, 243, 245)}
@@ -338,3 +338,55 @@ def test_E21_날짜_선택_달력(page, server, db):
     assert rows(db, "SELECT effective_from, hourly_wage FROM settings ORDER BY 1 DESC LIMIT 1") == [
         (date(2027, 2, 1), 15000)]
     assert page.browser_errors == []
+
+
+def test_E22_두_번_눌러_휴무(page, server, db):
+    seed(db)
+    open_app(page, server)
+    calendar(page)
+
+    def double(day):
+        idle(page)
+        page.wait_for_timeout(500)
+        cell(page, day).tap()
+        cell(page, day).tap()
+
+    double("2027-01-21")  # 일반모드에서는 아무 일도 없다.
+    expect(card(page, "day")).to_contain_text("1월 21일 (목)")
+    idle(page)
+    has_state(page, "2027-01-21", "scheduled")
+
+    enter_admin(page)
+    double("2027-01-21")
+    has_state(page, "2027-01-21", "off")
+    assert rows(db, "SELECT status FROM work_days WHERE work_date = '2027-01-21'") == [("off",)]
+
+    dialog = page.get_by_role("dialog")
+    for day, state, message in (("2027-01-12", "completed", "근무 완료된 날"), ("2027-01-05", "paid", "급여 지급까지 끝난 날")):
+        double(day)
+        expect(dialog).to_contain_text(message)
+        dialog.get_by_role("button", name="확인").tap()
+        expect(dialog).to_have_count(0)
+        has_state(page, day, state)
+    assert rows(db, "SELECT count(*) FROM work_days WHERE status = 'completed'") == [(8,)]
+
+    # 천천히 두 번 누르면 날짜만 선택된다.
+    for _ in range(2):
+        cell(page, "2027-01-22").tap()
+        page.wait_for_timeout(700)
+    idle(page)
+    has_state(page, "2027-01-22", "scheduled")
+    assert page.browser_errors == []
+
+
+def test_E23_합계는_시간으로(page, server, db):
+    open_app(page, server)
+    expect(page.locator("#logo")).to_have_text("선우네 돌봄 스케쥴")
+    expect(page).to_have_title("선우네 돌봄 스케쥴")
+    calendar(page)
+    expect(card(page, "month")).to_contain_text("0일 · 0시간")
+    seed(db)
+    page.reload()
+    calendar(page)
+    expect(card(page, "month")).to_contain_text("8일 · 48.5시간")  # 완료 8일, 하루는 6.5시간
+    expect(card(page, "month")).not_to_contain_text("분")

@@ -34,6 +34,11 @@ def short_hours(minutes: int) -> str:
     return f"{round(minutes / 60, 2):g}"
 
 
+def hours_text(minutes: int) -> str:
+    """합계에 쓰는 표시: 0시간, 10.5시간"""
+    return f"{short_hours(minutes)}시간"
+
+
 def won(amount: int) -> str:
     return f"{amount:,}원"
 

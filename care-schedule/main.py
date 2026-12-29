@@ -5,13 +5,17 @@ import logging
 import streamlit as st
 from sqlalchemy.exc import SQLAlchemyError
 
+from core import service
 from ui import admin, calendar_view, home, style
 from ui.components import logo
 
-st.set_page_config(page_title="우리집 돌봄 스케줄", page_icon="static/icon-192.png", layout="centered",
+st.set_page_config(page_title="선우네 돌봄 스케쥴", page_icon="static/icon-192.png", layout="centered",
                    initial_sidebar_state="collapsed")
 
 style.apply()
+if "opened" not in st.session_state:  # 화면을 새로 열거나 새로고침하면 항상 최신 데이터를 보여준다.
+    st.session_state.opened = True
+    service.refresh()
 
 try:
     admin.show_flash()

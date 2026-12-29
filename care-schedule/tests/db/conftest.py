@@ -20,9 +20,11 @@ def environment(app_env):
 
 @pytest.fixture(autouse=True)
 def clean_db(environment):
+    from core import service
     from core.db import get_engine, init_db
 
     init_db()
     with get_engine().begin() as conn:
         conn.execute(text(f"TRUNCATE {TABLES}"))
     init_db()
+    service.refresh()

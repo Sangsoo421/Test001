@@ -1,4 +1,4 @@
-# 우리집 돌봄 스케줄 배포 설정. 비밀 값은 여기 적지 않고 Render 화면에서 입력한다.
+# 선우네 돌봄 스케쥴 배포 설정. 비밀 값은 여기 적지 않고 Render 화면에서 입력한다.
 services:
   - type: web
     name: care-schedule

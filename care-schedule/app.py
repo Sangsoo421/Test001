@@ -16,7 +16,7 @@ from starlette.routing import Route
 from core.config import get_config
 from core.db import init_db
 
-APP_NAME = "우리집 돌봄 스케줄"
+APP_NAME = "선우네 돌봄 스케쥴"
 VIEWPORT = "width=device-width, initial-scale=1, viewport-fit=cover"
 HEAD_TAGS = """<link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/app/static/apple-touch-icon.png">

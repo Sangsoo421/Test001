@@ -376,3 +376,15 @@ def test_다음_근무():
     service.set_day_off(d("2027-01-18"), is_admin=True)
     assert service.get_next_work_day(TODAY).work_date == d("2027-01-19")
     assert service.get_next_work_day(d("2027-01-29")) is None
+
+
+def test_기억해_둔_데이터는_저장하면_바로_바뀜():
+    target = d("2027-01-14")
+    assert day(target) is None
+    service.save_day(target, AM, PM, is_admin=True)
+    assert day(target).status == SCHEDULED
+    with get_engine().begin() as conn:  # 앱을 거치지 않고 바뀐 경우
+        conn.execute(text("DELETE FROM work_days"))
+    assert day(target).status == SCHEDULED
+    service.refresh()  # 화면을 새로 열면 불린다.
+    assert day(target) is None

@@ -10,7 +10,7 @@ from core.holidays_kr import holidays_between
 from core.payroll import COMPLETED, NONE, OFF, PAID, SCHEDULED, Settings, WorkDay
 from ui import admin, style
 from ui.components import calendar_grid
-from ui.text import STATE_LABELS, WEEKDAYS, day_text, minutes_text, short_hours, won
+from ui.text import STATE_LABELS, WEEKDAYS, day_text, hours_text, minutes_text, short_hours, won
 
 FIRST_MONTH, LAST_MONTH = date(2020, 1, 1), date(2099, 12, 1)
 
@@ -20,6 +20,8 @@ def _on_calendar_change() -> None:
     event = state["calendar"]
     if event.get("pick"):
         state.cal_day = date.fromisoformat(event["pick"])
+    if event.get("double"):
+        state.cal_day = state.cal_double = date.fromisoformat(event["double"])
     if event.get("move") in (-1, 1):
         month = state.cal_month
         index = month.year * 12 + month.month - 1 + event["move"]
@@ -54,6 +56,7 @@ def render() -> None:
         return payroll.day_state(day, days.get(day), service.settings_for(day, versions), day in holidays)
 
     calendar_grid({
+        "admin": admin.is_admin(),
         "title": f"{month.year}년 {month.month}월",
         "names": [WEEKDAYS[-1], *WEEKDAYS[:-1]],  # 일요일부터
         "cells": [None] * (start.isoweekday() % 7) + [
@@ -61,6 +64,9 @@ def render() -> None:
             for day in payroll.date_span(start, end)
         ],
     }, _on_calendar_change)
+    doubled = st.session_state.pop("cal_double", None)
+    if doubled:
+        admin.day_off_by_double_tap(doubled, days.get(doubled))
     _legend()
 
     if selected:
@@ -71,9 +77,9 @@ def render() -> None:
     total = payroll.totals(days.values())
     with st.container(border=True, key="card_month"):
         st.html(style.head(f"{month.month}월 합계") + style.facts([
-            ("예상 근무", f"{total.expected_days}일 · {minutes_text(total.expected_minutes)}", False),
+            ("예상 근무", f"{total.expected_days}일 · {hours_text(total.expected_minutes)}", False),
             ("예상 급여", won(total.expected_pay), True),
-            ("확정 근무", f"{total.confirmed_days}일 · {minutes_text(total.confirmed_minutes)}", False),
+            ("확정 근무", f"{total.confirmed_days}일 · {hours_text(total.confirmed_minutes)}", False),
             ("확정 급여", won(total.confirmed_pay), True),
         ]))
 

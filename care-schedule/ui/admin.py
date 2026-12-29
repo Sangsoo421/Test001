@@ -17,7 +17,7 @@ from core.payroll import COMPLETED, OFF, PAID, Payment, Settings, TimeRange, Wor
 from core.service import RuleError
 from ui import style
 from ui.components import date_pick, pin_input
-from ui.text import WEEKDAYS, day_text, minutes_text, period_text, range_text, won
+from ui.text import WEEKDAYS, day_text, hours_text, period_text, range_text, won
 
 
 def is_admin() -> bool:
@@ -156,6 +156,27 @@ def day_editor(day: date, record: WorkDay | None, state: str, settings: Settings
     _memo_editor(day, memo)
 
 
+@st.dialog("휴무로 바꿀 수 없어요")
+def _cannot_off_dialog(message: str) -> None:
+    st.write(message)
+    if st.button("확인", type="primary", width="stretch", key="cannot_off_ok"):
+        st.rerun()
+
+
+def day_off_by_double_tap(day: date, record: WorkDay | None) -> None:
+    """달력에서 두 번 누른 근무 예정일을 휴무로 바꾼다. 완료되거나 지급된 날은 안내만 한다."""
+    if not is_admin() or record is None or record.status == OFF:
+        return
+    if record.payment_id:
+        _cannot_off_dialog(f"{day_text(day)}은 급여 지급까지 끝난 날이에요. "
+                           "바꾸려면 주별 정산에서 지급을 먼저 취소해 주세요.")
+    elif record.status == COMPLETED:
+        _cannot_off_dialog(f"{day_text(day)}은 근무 완료된 날이에요. "
+                           "바꾸려면 아래에서 '예정으로 되돌리기'를 먼저 눌러 주세요.")
+    else:
+        _submit(lambda: service.set_day_off(day, is_admin=is_admin()), f"{day_text(day)}을 휴무로 바꿨어요.")
+
+
 def _schedule_editor(day: date, record: WorkDay | None, settings: Settings) -> None:
     working = record is not None and record.status != OFF
     completed = working and record.status == COMPLETED
@@ -232,7 +253,7 @@ def _week_row(monday: date, week: list[WorkDay], payment: Payment | None) -> Non
     period = period_text(monday, payroll.week_end(monday))
     if payment:
         st.html(style.head(period, '<span class="badge paid">지급 완료</span>') + style.facts([
-            ("근무시간", minutes_text(payment.total_minutes), False),
+            ("근무시간", hours_text(payment.total_minutes), False),
             ("지급일", day_text(payment.paid_on), False),
             ("지급 금액", won(payment.amount), True),
         ]))
@@ -260,7 +281,7 @@ def _settle_dialog(monday: date, week: list[WorkDay]) -> None:
     total = payroll.totals(week)
     today = today_kst()
     st.html(style.head(period_text(monday, payroll.week_end(monday))) + style.facts([
-        ("근무", f"{total.confirmed_days}일 · {minutes_text(total.confirmed_minutes)}", False),
+        ("근무", f"{total.confirmed_days}일 · {hours_text(total.confirmed_minutes)}", False),
         ("지급 금액", won(total.confirmed_pay), True),
     ]))
     paid_on = date_pick("지급일", today, today, key="paid_on")
