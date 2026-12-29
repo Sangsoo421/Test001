@@ -97,8 +97,8 @@ button[aria-busy="true"]::after {{
 .st-key-admin_bar button[aria-busy="true"]::before {{ left: calc(50% - 9px); }}
 .st-key-admin_bar button[aria-busy="true"]::after {{ content: none; }}
 @keyframes busy-spin {{ to {{ transform: rotate(360deg); }} }}
-[class*="st-key-settle_"] button:not(:disabled) {{ background: {HOURS_DONE}; border-color: {HOURS_DONE}; color: #fff; }}
-[class*="st-key-settle_"] button:not(:disabled):is(:hover, :active) {{ background: #0B3A1D; border-color: #0B3A1D; }}
+:is([class*="st-key-settle_"], .st-key-complete_week_yes, .st-key-confirm_settle) button:not(:disabled) {{ background: {HOURS_DONE}; border-color: {HOURS_DONE}; color: #fff; }}
+:is([class*="st-key-settle_"], .st-key-complete_week_yes, .st-key-confirm_settle) button:not(:disabled):is(:hover, :active) {{ background: #0B3A1D; border-color: #0B3A1D; }}
 /* 되돌리기 어려운 동작 */
 [class*="st-key-edit_"][class*="_cancel"] button, [class*="st-key-unpay_"] button {{
   color: {HOLIDAY}; border-color: #F3C6C6; background: #FFF7F7;

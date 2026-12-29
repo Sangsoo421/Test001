@@ -603,9 +603,13 @@ def test_E28_정산할_때_남은_근무_완료_처리(page, server, db):
 
     idle(page)
     week.get_by_role("button", name="정산하기").tap()
+    green = "rgb(15, 74, 38)"
+    expect(button(page, "네, 완료 처리할게요")).to_have_css("background-color", green)
     button(page, "네, 완료 처리할게요").tap()
     confirm = dialog.get_by_role("button", name="지급 완료 처리")  # 이어서 정산 창이 열린다.
     expect(confirm).to_be_visible()
+    expect(confirm).to_have_css("background-color", green)
+    shot(page, "settle_dialog")
     expect(dialog).to_contain_text("5일 · 30.5시간")
     expect(dialog).to_contain_text("396,500원")
     has_state(page, "2027-01-15", "completed")
