@@ -6,7 +6,7 @@ from pathlib import Path
 from playwright.sync_api import expect
 from sqlalchemy import text
 
-from tests.conftest import PASSWORD, PIN
+from tests.conftest import PIN
 
 SHOTS = Path(__file__).with_name("screenshots")
 
@@ -42,13 +42,7 @@ def no_side_scroll(page):
 
 def test_전체_흐름(page, server, db):
     page.goto(server.url)
-    expect(page).to_have_url(re.compile("/session/login$"))
-    page.get_by_label("비밀번호").fill("wrong")
-    button(page, "들어가기").tap()
-    expect(page.get_by_role("alert")).to_contain_text("맞지 않아요")
-    page.get_by_label("비밀번호").fill(PASSWORD)
-    button(page, "들어가기").tap()
-    expect(page.get_by_role("heading", name="오늘 2027년 1월 15일 (금)")).to_be_visible()
+    expect(page.get_by_role("heading", name="1월 15일 (금)")).to_be_visible()  # 비밀번호 없이 바로 열린다.
 
     # 4번은 반응 없음, 이어서 1번 더 누르면 PIN 입력
     tap_logo(page, 4)
@@ -95,12 +89,12 @@ def test_전체_흐름(page, server, db):
     shot(page, "settle")
     dialog.get_by_role("button", name="지급 완료 처리").tap()
     expect(cell(page, "2027-01-05")).to_have_class(re.compile("paid"))
-    assert cell(page, "2027-01-05").evaluate("e => getComputedStyle(e).backgroundColor") == "rgb(237, 228, 255)"
+    assert cell(page, "2027-01-05").evaluate("e => getComputedStyle(e).backgroundColor") == "rgb(127, 207, 152)"
     with db.connect() as conn:
         assert conn.execute(text("SELECT total_minutes, amount FROM weekly_payments")).all() == [(1830, 396500)]
     shot(page, "calendar_admin")
 
-    # 지급 취소 → 초록색, 다시 정산 → 보라색
+    # 지급 취소 → 연한 초록, 다시 정산 → 진한 초록
     week.get_by_role("button", name="지급 취소").tap()
     dialog.get_by_role("button", name="지급 취소").tap()
     expect(cell(page, "2027-01-05")).to_have_class(re.compile("completed"))
@@ -146,21 +140,14 @@ def test_전체_흐름(page, server, db):
         expect(button(page, name)).to_have_count(0)
     shot(page, "calendar_view")
 
-    # 서버를 다시 시작해도 로그인과 데이터가 유지된다.
+    # 서버를 다시 시작해도 데이터가 유지된다.
     server.stop()
     server.start()
     page.goto(server.url)
-    expect(page.locator(".st-key-card_last_week")).to_contain_text("396,500원")
     expect(page.locator(".st-key-card_next")).to_contain_text("1월 20일 (수)")
-    expect(page.locator(".st-key-card_memo")).to_contain_text("<b>병원</b> 방문")
     no_side_scroll(page)
     shot(page, "home")
+    page.get_by_role("tab", name="달력").tap()
+    expect(cell(page, "2027-01-05")).to_have_class(re.compile("paid"))
+    expect(page.locator(".st-key-card_day [data-testid=stText]")).to_have_text("<b>병원</b> 방문")
     assert page.browser_errors == []
-
-
-def test_로그인_없이_다른_주소로_들어와도_데이터가_보이지_않음(page, server):
-    """Streamlit은 모르는 주소에도 화면 HTML을 내려주므로 첫 화면의 로그인 확인을 거치지 않는다."""
-    page.goto(server.url + "/calendar")
-    expect(page.get_by_text("로그인이 필요해요.")).to_be_visible(timeout=20000)
-    expect(page.locator(".st-key-card_today")).to_have_count(0)
-    expect(page.get_by_role("tab")).to_have_count(0)

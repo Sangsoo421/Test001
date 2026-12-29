@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 from argon2 import PasswordHasher
 
-PASSWORD = "test-password"
 PIN = "135790"
 PG_BIN_DIRS = [shutil.which("initdb") and Path(shutil.which("initdb")).parent,
                *sorted(Path("/usr/lib/postgresql").glob("*/bin"), reverse=True)]
@@ -62,9 +61,7 @@ def app_env(database_url) -> dict[str, str]:
     hasher = PasswordHasher(time_cost=1, memory_cost=1024)
     return {
         "DATABASE_URL": database_url,
-        "ACCESS_PASSWORD_HASH": hasher.hash(PASSWORD),
         "ADMIN_PIN_HASH": hasher.hash(PIN),
-        "COOKIE_SECRET": "test-only-cookie-secret-0123456789abcdef",
         "APP_ENV": "test",
         "APP_FAKE_NOW": "2027-01-15T10:00:00",  # 금요일
     }

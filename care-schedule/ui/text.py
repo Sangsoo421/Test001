@@ -7,7 +7,7 @@ from core.payroll import COMPLETED, NONE, OFF, PAID, SCHEDULED, TimeRange, WorkD
 WEEKDAYS = "월화수목금토일"
 STATE_LABELS = {
     SCHEDULED: "근무 예정",
-    COMPLETED: "근무 완료 (미지급)",
+    COMPLETED: "근무 완료",
     PAID: "급여 지급 완료",
     OFF: "휴무",
     NONE: "일정 없음",
@@ -29,10 +29,9 @@ def minutes_text(minutes: int) -> str:
     return f"{hours}시간 {rest}분" if rest else f"{hours}시간"
 
 
-def short_minutes(minutes: int) -> str:
-    """좁은 칸에 쓰는 표시: 6시간, 6:25"""
-    whole, rest = divmod(minutes, 60)
-    return f"{whole}:{rest:02}" if rest else f"{whole}시간"
+def short_hours(minutes: int) -> str:
+    """달력 칸의 동그라미 안에 쓰는 표시: 6, 6.5, 7.5"""
+    return f"{round(minutes / 60, 2):g}"
 
 
 def won(amount: int) -> str:

@@ -14,9 +14,5 @@ services:
         value: "3.13.18"
       - key: DATABASE_URL
         sync: false
-      - key: ACCESS_PASSWORD_HASH
-        sync: false
       - key: ADMIN_PIN_HASH
         sync: false
-      - key: COOKIE_SECRET
-        generateValue: true

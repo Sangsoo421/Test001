@@ -18,7 +18,7 @@ PRIMARY = "#2F62D9"  # .streamlit/config.toml의 primaryColor와 같은 값
 STATE_COLORS = {
     SCHEDULED: ("#1D4ED8", "#E3EEFF"),
     COMPLETED: ("#166534", "#DDF5E6"),
-    PAID: ("#6D28D9", "#EDE4FF"),
+    PAID: ("#0B3D1E", "#7FCF98"),
     OFF: (MUTED, "#F1F3F5"),
     NONE: (MUTED, "#FFFFFF"),
 }
@@ -81,6 +81,37 @@ hr {{ margin: 4px 0 !important; }}
   color: {HOLIDAY}; border-color: #F3C6C6; background: #FFF7F7;
 }}
 
+/* 홈: 두 카드가 화면 높이를 나눠 채운다. 글자는 화면 크기에 맞춰 커진다. */
+[data-testid="stMainBlockContainer"]:has(.st-key-card_today) {{ padding-bottom: calc(16px + env(safe-area-inset-bottom)); }}
+[data-testid="stMainBlockContainer"]:has(.st-key-card_today):has(.st-key-admin_bar) {{
+  padding-bottom: calc(92px + env(safe-area-inset-bottom));
+}}
+.stApp {{ --bar: 0px; }}
+.stApp:has(.st-key-admin_bar) {{ --bar: 76px; }}
+.st-key-card_today, .st-key-card_next {{
+  --free: calc(100dvh - 168px - var(--bar) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  justify-content: center;
+}}
+.st-key-card_today {{ min-height: calc(var(--free) * .58); }}
+.st-key-card_next {{ min-height: calc(var(--free) * .42); }}
+.st-key-card_today .big small {{ white-space: nowrap; }}
+@media (max-height: 640px) {{
+  .st-key-card_today, .st-key-card_next {{ padding: 8px 14px; }}
+  .st-key-main_tab, .st-key-main_tab [role="tabpanel"] [data-testid="stVerticalBlock"] {{ gap: 8px; }}
+  .hero h3 {{ line-height: 1.25; }}
+}}
+.hero .label {{ font-size: clamp(15px, 2.6vh, 20px); font-weight: 700; color: {MUTED}; }}
+.hero .badge {{ font-size: clamp(14px, 2.2vh, 17px); padding: 5px 12px; }}
+.hero h3 {{ font-size: clamp(22px, 4.2vh, 34px); margin-top: 2px; }}
+.st-key-card_today .big {{ font-size: clamp(30px, min(7vh, 11.5vw), 56px); line-height: 1.2; margin-top: 1vh; }}
+.st-key-card_today .big small {{ font-size: clamp(15px, 2.4vh, 20px); }}
+.st-key-card_today .sub {{ font-size: clamp(15px, 2.6vh, 20px); }}
+.st-key-card_today .slots, .st-key-card_next .slots {{ margin-top: clamp(8px, 1.8vh, 18px); }}
+.st-key-card_today .slots div {{ background: #fff; }}
+.st-key-card_today .slots div, .st-key-card_next .slots div {{ padding: clamp(8px, 1.8vh, 18px) 8px; text-align: center; }}
+.st-key-card_today .slots span, .st-key-card_next .slots span {{ font-size: clamp(14px, 2.2vh, 17px); }}
+.st-key-card_today .slots b, .st-key-card_next .slots b {{ font-size: clamp(16px, 5.4vw, 23px); }}
+
 /* 관리자 표시줄: 아래에 항상 보인다 */
 .st-key-admin_bar {{
   position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%);
@@ -100,7 +131,6 @@ hr {{ margin: 4px 0 !important; }}
 .big small {{ font-size: 15px; color: {MUTED}; margin-left: 6px; }}
 .slots {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }}
 .slots div {{ background: #F5F7FA; border-radius: 12px; padding: 10px 12px; }}
-.st-key-card_today .slots div {{ background: #fff; }}
 .slots span {{ display: block; color: {MUTED}; font-size: 13px; }}
 .slots b {{ font-size: 16px; white-space: nowrap; }}
 .facts {{ margin: 10px 0 0; }}
@@ -108,11 +138,8 @@ hr {{ margin: 4px 0 !important; }}
 .facts span {{ color: {MUTED}; }}
 .facts b {{ font-weight: 400; text-align: right; }}
 .facts .strong b {{ font-size: 20px; font-weight: 700; }}
-.pills {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 6px; margin-top: 12px; }}
-.pills div {{ border-radius: 12px; padding: 8px 0; text-align: center; font-size: 13px; }}
-.pills b {{ display: block; font-size: 15px; }}
 .legend {{ display: flex; flex-wrap: wrap; gap: 6px; }}
-.legend span {{ font-size: 13px; padding: 4px 10px; border-radius: 999px; }}
+.legend span {{ font-size: 14px; font-weight: 700; padding: 5px 12px; border-radius: 999px; }}
 .holiday-name {{ color: {HOLIDAY}; }}
 {STATE_CSS}
 </style>"""
@@ -130,6 +157,12 @@ def badge(state: str) -> str:
 
 def head(title: str, right: str = "") -> str:
     return f'<div class="head"><h3>{escape(title)}</h3>{right}</div>'
+
+
+def hero(label: str, title: str, right: str = "") -> str:
+    """홈 카드의 머리: 작은 이름표와 배지, 그 아래 큰 날짜."""
+    return (f'<div class="hero"><div class="head"><span class="label">{escape(label)}</span>{right}</div>'
+            f"<h3>{escape(title)}</h3></div>")
 
 
 def sub(value: str, css: str = "") -> str:

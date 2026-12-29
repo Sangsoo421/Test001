@@ -53,10 +53,12 @@ _calendar = st.components.v2.component(
     #title {{ font-size: 20px; }}
     #names, #grid {{ display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }}
     #names {{ text-align: center; font-size: 13px; color: {MUTED}; padding: 12px 0 6px; }}
-    #grid button {{ min-width: 0; min-height: 56px; padding: 0; border-radius: 12px; display: flex;
-                    flex-direction: column; align-items: center; justify-content: center; gap: 1px; }}
+    #grid button {{ min-width: 0; min-height: 60px; padding: 0; border-radius: 12px; display: flex;
+                    flex-direction: column; align-items: center; justify-content: center; gap: 2px; }}
     #grid .num {{ font-size: 16px; }}
-    #grid .hours {{ font-size: 11px; white-space: nowrap; min-height: 15px; }}
+    #grid .hours {{ box-sizing: border-box; min-width: 26px; height: 26px; line-height: 26px; padding: 0 5px;
+                    border-radius: 13px; background: rgba(255, 255, 255, .85); font-size: 14px; font-weight: 700; }}
+    #grid .note {{ font-size: 12px; line-height: 26px; white-space: nowrap; }}
     {STATE_CSS}
     #grid .none {{ box-shadow: inset 0 0 0 1px {LINE}; }}
     #grid .holiday .num {{ color: {HOLIDAY}; }}
@@ -85,7 +87,8 @@ _calendar = st.components.v2.component(
         button.dataset.date = cell.date;
         button.setAttribute("aria-label", cell.label);
         button.setAttribute("aria-pressed", String(cell.selected));
-        for (const [name, value] of [["num", cell.day], ["hours", cell.hours]]) {
+        for (const [name, value] of [["num", cell.day], ["hours", cell.hours], ["note", cell.note]]) {
+          if (!value) continue;
           const span = document.createElement("span");
           span.className = name;
           span.textContent = value;

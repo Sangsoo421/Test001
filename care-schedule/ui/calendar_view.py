@@ -10,7 +10,7 @@ from core.holidays_kr import holidays_between
 from core.payroll import COMPLETED, NONE, OFF, PAID, SCHEDULED, Settings, WorkDay
 from ui import admin, style
 from ui.components import calendar_grid
-from ui.text import STATE_LABELS, WEEKDAYS, day_text, minutes_text, short_minutes, won
+from ui.text import STATE_LABELS, WEEKDAYS, day_text, minutes_text, short_hours, won
 
 FIRST_MONTH, LAST_MONTH = date(2020, 1, 1), date(2099, 12, 1)
 
@@ -30,10 +30,18 @@ def _on_calendar_change() -> None:
             state.cal_day = today if today.replace(day=1) == moved else None
 
 
+def show_today() -> None:
+    """이번 달과 오늘을 보여준다. 탭을 옮길 때마다 불린다."""
+    today = today_kst()
+    st.session_state.cal_opened = today
+    st.session_state.cal_month = today.replace(day=1)
+    st.session_state.cal_day = today
+
+
 def render() -> None:
     today = today_kst()
-    st.session_state.setdefault("cal_month", today.replace(day=1))
-    st.session_state.setdefault("cal_day", today)
+    if st.session_state.get("cal_opened") != today:  # 처음 열었거나, 켜 둔 채로 날짜가 바뀌었을 때
+        show_today()
     month: date = st.session_state.cal_month
     selected: date | None = st.session_state.cal_day
 
@@ -55,10 +63,8 @@ def render() -> None:
     }, _on_calendar_change)
     _legend()
 
-    with st.container(border=True, key="card_day"):
-        if selected is None:
-            st.write("날짜를 선택하면 근무 내용을 볼 수 있어요.")
-        else:
+    if selected:
+        with st.container(border=True, key="card_day"):
             _detail(selected, days.get(selected), state_of(selected), holidays.get(selected),
                     service.settings_for(selected, versions))
 
@@ -76,21 +82,20 @@ def render() -> None:
 
 
 def _legend() -> None:
-    chips = "".join(f'<span class="{state}">{STATE_LABELS[state]}</span>' for state in (SCHEDULED, COMPLETED, PAID, OFF))
-    st.html(f'<div class="legend">{chips}<span class="holiday-name">빨간 숫자: 공휴일</span></div>')
+    chips = "".join(f'<span class="{state}">{STATE_LABELS[state]}</span>' for state in (SCHEDULED, COMPLETED, PAID))
+    st.html(f'<div class="legend">{chips}</div>')
 
 
 def _cell(day: date, record: WorkDay | None, state: str, holiday: str | None, today: date,
           selected: date | None) -> dict:
     hours, spoken = "", ""
-    if record and record.status == OFF:
-        hours = "휴무"
-    elif record:
+    off = record is not None and record.status == OFF
+    if record and not off:
         spoken = minutes_text(record.minutes)
-        hours = short_minutes(record.minutes)
+        hours = short_hours(record.minutes)
     label = [f"{day.month}월 {day.day}일 {WEEKDAYS[day.weekday()]}요일", holiday, STATE_LABELS[state], spoken]
     return {
-        "date": day.isoformat(), "day": day.day, "state": state, "hours": hours,
+        "date": day.isoformat(), "day": day.day, "state": state, "hours": hours, "note": "휴무" if off else "",
         "holiday": holiday is not None, "today": day == today, "selected": day == selected,
         "label": ", ".join(filter(None, label)),
     }

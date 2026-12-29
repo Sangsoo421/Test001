@@ -10,7 +10,7 @@ from core.clock import now_kst
 from core.db import get_engine, init_db
 from core.payroll import COMPLETED, OFF, SCHEDULED
 from core.service import RuleError
-from tests.conftest import PASSWORD, PIN
+from tests.conftest import PIN
 
 AM = (time(6, 30), time(9, 30))
 PM = (time(15, 30), time(18, 30))
@@ -316,24 +316,13 @@ def test_D14_관리자가_아니면_모든_저장_거부():
 def test_D15_PIN_실패_제한():
     now = now_kst()
     for _ in range(4):
-        assert not auth.check_secret(auth.ADMIN, "000000", now).ok
-    assert auth.check_secret(auth.ADMIN, PIN, now).ok  # 맞으면 횟수가 초기화된다.
+        assert not auth.check_pin("000000", now).ok
+    assert auth.check_pin(PIN, now).ok  # 맞으면 횟수가 초기화된다.
     for _ in range(4):
-        assert "더 틀리면" in auth.check_secret(auth.ADMIN, "000000", now).message
-    assert "5분" in auth.check_secret(auth.ADMIN, "000000", now).message
-    assert "잠겼어요" in auth.check_secret(auth.ADMIN, PIN, now + timedelta(minutes=4, seconds=59)).message
-    assert auth.check_secret(auth.ADMIN, PIN, now + timedelta(minutes=5)).ok
-    assert auth.check_secret(auth.ACCESS, PASSWORD, now).ok  # 접속 비밀번호는 따로 센다.
-
-
-def test_로그인_쿠키(monkeypatch):
-    cookie = auth.make_cookie()
-    assert auth.is_valid_cookie(cookie)
-    assert not any(map(auth.is_valid_cookie, (None, "", cookie + "x", "abc.def.ghi")))
-    from core import config
-    changed = replace(config.get_config(), access_password_hash="$argon2id$changed")
-    monkeypatch.setattr(auth, "get_config", lambda: changed)
-    assert not auth.is_valid_cookie(cookie)  # 비밀번호를 바꾸면 예전 쿠키는 무효
+        assert "더 틀리면" in auth.check_pin("000000", now).message
+    assert "5분" in auth.check_pin("000000", now).message
+    assert "잠겼어요" in auth.check_pin(PIN, now + timedelta(minutes=4, seconds=59)).message
+    assert auth.check_pin(PIN, now + timedelta(minutes=5)).ok
 
 
 def test_D16_메모는_일정과_따로_유지():

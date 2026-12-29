@@ -5,6 +5,10 @@
 
 ![홈, 달력, 관리자모드](docs/screens.png)
 
+## 접속
+
+접속 비밀번호가 없습니다. **주소를 아는 사람은 누구나 근무 일정, 급여, 메모를 볼 수 있으므로** 주소는 부모와 돌봄 선생님만 공유하세요. 검색 엔진에는 나오지 않도록 요청하는 표시를 넣었습니다. 수정과 정산은 관리자 PIN이 있어야 합니다.
+
 ## 관리자 사용법
 
 상단 로고를 3초 안에 5번 누르고 PIN을 입력하면 관리자모드가 켜집니다. 새로고침하면 일반모드로 돌아갑니다.
@@ -27,23 +31,20 @@
 | 이름 | 내용 |
 |---|---|
 | `DATABASE_URL` | Supabase의 Session pooler 주소 |
-| `ACCESS_PASSWORD_HASH` | 접속 비밀번호의 해시 |
 | `ADMIN_PIN_HASH` | 관리자 PIN(숫자 6자리)의 해시 |
-| `COOKIE_SECRET` | 로그인 쿠키용 무작위 값(32자 이상). Render에서는 자동으로 만들어집니다 |
 
-비밀번호, PIN, DB 주소는 저장소나 채팅에 남기지 마세요.
+PIN과 DB 주소는 저장소나 채팅에 남기지 마세요.
 
-### 비밀번호와 PIN 해시 만들기
+### PIN 해시 만들기
 
 Python이 있는 컴퓨터에서:
 
 ```bash
 pip install argon2-cffi
-python scripts/hash_secret.py password
-python scripts/hash_secret.py pin
+python scripts/hash_secret.py
 ```
 
-Python이 없으면 [Google Colab](https://colab.research.google.com)의 새 노트북에서 아래를 실행합니다. 비밀번호와 PIN에 각각 한 번씩 실행하세요.
+Python이 없으면 [Google Colab](https://colab.research.google.com)의 새 노트북에서 아래를 실행합니다.
 
 ```python
 !pip -q install argon2-cffi
@@ -52,16 +53,16 @@ from argon2 import PasswordHasher
 print(PasswordHasher().hash(getpass("입력: ")))
 ```
 
-`$argon2id$`로 시작하는 결과 전체를 환경변수에 넣습니다. 비밀번호는 8자 이상, PIN은 숫자 6자리로 정하세요.
+`$argon2id$`로 시작하는 결과 전체를 `ADMIN_PIN_HASH`에 넣습니다. PIN은 숫자 6자리여야 합니다.
 
-바꿀 때도 새 해시를 만들어 Render의 환경변수를 교체하면 됩니다. 접속 비밀번호를 바꾸면 모든 기기에서 다시 로그인해야 합니다.
+PIN을 바꿀 때도 새 해시를 만들어 Render의 환경변수를 교체하면 됩니다.
 
 ## Render에 배포
 
 1. Supabase의 `care-schedule` 프로젝트에서 DB 비밀번호를 재설정합니다.
 2. 같은 프로젝트의 **Connect** 버튼에서 **Session pooler** 주소(포트 5432)를 복사하고, 비밀번호 자리에 방금 정한 값을 넣습니다. 비밀번호에 `@`, `/`, `#` 같은 기호가 있으면 주소가 깨지므로 영문과 숫자로만 만드는 것이 편합니다. Direct connection 주소는 Render에서 연결되지 않습니다.
 3. Render에서 **New → Blueprint**를 누르고 이 GitHub 저장소와 브랜치를 고릅니다. 저장소 루트의 `render.yaml`을 읽어 무료 웹 서비스를 만듭니다.
-4. `DATABASE_URL`, `ACCESS_PASSWORD_HASH`, `ADMIN_PIN_HASH`를 입력하고 배포합니다.
+4. `DATABASE_URL`과 `ADMIN_PIN_HASH`를 입력하고 배포합니다.
 
 테이블은 앱이 시작할 때 자동으로 만들어지고, 기존 데이터는 바뀌지 않습니다.
 
@@ -93,9 +94,7 @@ cd care-schedule
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 export DATABASE_URL='postgresql://사용자:비밀번호@localhost:5432/care'
-export ACCESS_PASSWORD_HASH='해시'   # $가 들어 있으므로 작은따옴표로 감쌉니다
-export ADMIN_PIN_HASH='해시'
-export COOKIE_SECRET="$(python scripts/hash_secret.py cookie)"
+export ADMIN_PIN_HASH='해시'   # $가 들어 있으므로 작은따옴표로 감쌉니다
 streamlit run app.py
 ```
 

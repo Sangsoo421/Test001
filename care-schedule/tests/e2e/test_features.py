@@ -7,16 +7,14 @@ import pytest
 from playwright.sync_api import expect
 from sqlalchemy import text
 
-from tests.conftest import PASSWORD, PIN
+from tests.conftest import PIN
 from tests.e2e.test_layout import SEED
 from tests.e2e.test_smoke import button, cell, pick, tap_logo
 
 
-def login(page, server):
+def open_app(page, server):
     page.goto(server.url)
-    page.get_by_label("비밀번호").fill(PASSWORD)
-    button(page, "들어가기").tap()
-    expect(page.locator(".st-key-card_memo")).to_be_visible()
+    expect(card(page, "next")).to_be_visible()
 
 
 def idle(page):
@@ -60,38 +58,35 @@ def card(page, name):
     return page.locator(f".st-key-card_{name}")
 
 
-def test_E2_홈_7개_항목(page, server, db):
-    login(page, server)
+def test_E1_E2_홈(page, server, db):
     seed(db)
-    page.reload()
+    open_app(page, server)
+    expect(page).to_have_url(server.url + "/")  # 비밀번호 없이 바로 열린다.
     expect(page.get_by_role("tab", name="홈")).to_have_attribute("aria-selected", "true")
     expect(page.get_by_role("tab")).to_have_count(2)
-    expect(card(page, "today")).to_contain_text("2027년 1월 15일 (금)")
-    expect(card(page, "today")).to_contain_text("15:30~18:55")
+    for value in ("1월 15일 (금)", "6시간 30분", "06:30~09:30", "15:30~19:00"):
+        expect(card(page, "today")).to_contain_text(value)
     expect(card(page, "next")).to_contain_text("1월 18일 (월)")
-    for value in ("5일 · 총 30시간 25분", "395,417원", "234,000원"):  # 예상, 확정
-        expect(card(page, "week")).to_contain_text(value)
-    for value in ("급여 지급 완료", "395,417원", "1월 9일 (토)"):
-        expect(card(page, "last_week")).to_contain_text(value)
-    expect(card(page, "memo")).to_contain_text("간식 챙겨 주세요")
+    for name in ("week", "last_week", "memo"):
+        expect(card(page, name)).to_have_count(0)
 
 
 @pytest.mark.parametrize("expected", [
-    pytest.param(["오늘은 쉬는 날", "휴무"], marks=pytest.mark.now("2027-01-16T10:00:00"), id="주말"),
-    pytest.param(["오늘은 쉬는 날", "신정"], marks=pytest.mark.now("2027-01-01T00:00:00"), id="공휴일"),
+    pytest.param(["쉬는 날", "휴무"], marks=pytest.mark.now("2027-01-16T10:00:00"), id="주말"),
+    pytest.param(["쉬는 날", "신정"], marks=pytest.mark.now("2027-01-01T00:00:00"), id="공휴일"),
     pytest.param(["등록된 일정이 없어요"], marks=pytest.mark.now("2027-01-15T23:59:59"), id="일정없음"),
 ])
 def test_E3_근무가_없는_오늘(page, server, expected):
-    login(page, server)
+    open_app(page, server)
     for value in expected:
         expect(card(page, "today")).to_contain_text(value)
 
 
 def test_E4_E5_E6_달력_표시(page, server, db):
-    login(page, server)
+    open_app(page, server)
     seed(db)
     calendar(page)
-    colors = {"2027-01-14": (227, 238, 255), "2027-01-11": (221, 245, 230), "2027-01-04": (237, 228, 255),
+    colors = {"2027-01-14": (227, 238, 255), "2027-01-11": (221, 245, 230), "2027-01-04": (127, 207, 152),
               "2027-01-20": (241, 243, 245), "2027-01-02": (241, 243, 245)}
     for day, rgb in colors.items():
         assert cell(page, day).evaluate("e => getComputedStyle(e).backgroundColor") == "rgb({}, {}, {})".format(*rgb)
@@ -100,8 +95,14 @@ def test_E4_E5_E6_달력_표시(page, server, db):
     assert cell(page, "2027-01-03").evaluate(number) != "rgb(200, 30, 30)"
     expect(page.locator("#grid .today")).to_have_attribute("data-date", "2027-01-15")
 
+    assert page.locator(".legend span").all_inner_texts() == ["근무 예정", "근무 완료", "급여 지급 완료"]
+    for day, value in (("2027-01-04", "6"), ("2027-01-05", "6.5")):
+        expect(cell(page, day).locator(".hours")).to_have_text(value)
+    expect(cell(page, "2027-01-20").locator(".hours")).to_have_count(0)
+    expect(cell(page, "2027-01-20")).to_contain_text("휴무")
+
     pick(page, "2027-01-05", "1월 5일 (화)")
-    for value in ("06:30~09:30", "15:30~18:55", "6시간 25분", "연장 25분", "83,417원", "급여 지급 완료"):
+    for value in ("06:30~09:30", "15:30~19:00", "6시간 30분", "연장 30분", "84,500원", "급여 지급 완료"):
         expect(card(page, "day")).to_contain_text(value)
     pay = rows(db, "SELECT status, (extract(epoch FROM (am_end-am_start)+(pm_end-pm_start))/60)::int, hourly_wage"
                    " FROM work_days WHERE status <> 'off'")
@@ -117,10 +118,18 @@ def test_E4_E5_E6_달력_표시(page, server, db):
     page.get_by_label("다음 달").tap()
     expect(page.locator("#title")).to_have_text("2027년 2월")
     expect(cell(page, "2027-02-09")).to_have_attribute("aria-label", re.compile("설날 대체"))
+    expect(card(page, "day")).to_have_count(0)  # 고른 날짜가 없으면 상자도 없다.
+
+    # 다른 달을 보다가도 달력 탭을 다시 열면 이번 달과 오늘로 돌아온다.
+    page.get_by_role("tab", name="홈").tap()
+    expect(card(page, "today")).to_be_visible()
+    calendar(page)
+    expect(page.locator("#title")).to_have_text("2027년 1월")
+    expect(card(page, "day")).to_contain_text("1월 15일 (금)")
 
 
 def test_E7_E8_E9_관리자_진입(page, server, db):
-    login(page, server)
+    open_app(page, server)
     calendar(page)
     names = ("일정 추가", "근무 완료", "휴무로 설정", "메모 저장", "정산하기", "기본 설정", "종료")
     for name in names:
@@ -152,12 +161,12 @@ def test_E7_E8_E9_관리자_진입(page, server, db):
     expect(button(page, "종료")).to_be_visible()
 
     page.reload()
-    expect(card(page, "memo")).to_be_visible()
+    expect(card(page, "next")).to_be_visible()
     expect(button(page, "종료")).to_have_count(0)
 
 
 def test_E10_E11_일정_관리(page, server, db):
-    login(page, server)
+    open_app(page, server)
     enter_admin(page)
     calendar(page)
     button(page, "1월 일정 20일 만들기").tap()
@@ -197,13 +206,13 @@ def test_E10_E11_일정_관리(page, server, db):
 
 
 def test_E12_E19_정산과_지급_취소(page, server, db):
-    login(page, server)
+    open_app(page, server)
     seed(db)
     with db.begin() as conn:  # 지난주를 미지급으로 되돌린 상태에서 시작
         conn.execute(text("UPDATE work_days SET payment_id = NULL"))
         conn.execute(text("DELETE FROM weekly_payments"))
     page.reload()
-    expect(card(page, "last_week")).to_contain_text("미지급")
+    expect(card(page, "next")).to_be_visible()
     enter_admin(page)
     calendar(page)
     dialog, week = page.get_by_role("dialog"), page.locator(".st-key-week_2027-01-04")
@@ -213,25 +222,21 @@ def test_E12_E19_정산과_지급_취소(page, server, db):
     confirm.evaluate("e => { e.click(); e.click(); }")  # 빠르게 두 번
     has_state(page, "2027-01-04", "paid")
     assert rows(db, "SELECT week_start, amount, paid_on FROM weekly_payments") == [
-        (date(2027, 1, 4), 395417, date(2027, 1, 15))]
+        (date(2027, 1, 4), 396500, date(2027, 1, 15))]
     expect(page.locator(".st-key-week_2027-01-11").get_by_role("button", name="정산하기")).to_be_disabled()
     pick(page, "2027-01-04", "1월 4일 (월)")
     expect(button(page, "수정 저장")).to_have_count(0)
-    page.get_by_role("tab", name="홈").tap()
-    expect(card(page, "last_week")).to_contain_text("급여 지급 완료")
-    expect(card(page, "last_week")).to_contain_text("1월 15일 (금)")
+    expect(card(page, "day")).to_contain_text("급여 지급 완료")
+    expect(week).to_contain_text("1월 15일 (금)")
 
-    calendar(page)
     week.get_by_role("button", name="지급 취소").tap()
     dialog.get_by_role("button", name="지급 취소").tap()
     has_state(page, "2027-01-04", "completed")
     assert rows(db, "SELECT count(*) FROM weekly_payments") == [(0,)]
-    page.get_by_role("tab", name="홈").tap()
-    expect(card(page, "last_week")).to_contain_text("미지급")
 
 
 def test_E13_기본_설정(page, server, db):
-    login(page, server)
+    open_app(page, server)
     enter_admin(page)
     calendar(page)
     button(page, "기본 설정").tap()
@@ -253,7 +258,7 @@ def test_E13_기본_설정(page, server, db):
 
 
 def test_E14_E16_메모와_공유(page, server, db):
-    login(page, server)
+    open_app(page, server)
     enter_admin(page)
     calendar(page)
     memo = "<img src=x onerror=alert(1)> **별표** 30분 늦음"
@@ -265,8 +270,9 @@ def test_E14_E16_메모와_공유(page, server, db):
 
     other = page.context.browser.new_context(viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True)
     guest = other.new_page()
-    login(guest, server)
-    expect(card(guest, "memo").get_by_test_id("stText")).to_have_text(memo)
+    open_app(guest, server)
+    calendar(guest)
+    expect(card(guest, "day").get_by_test_id("stText")).to_have_text(memo)
     expect(button(guest, "종료")).to_have_count(0)  # 관리자모드는 공유되지 않는다.
     button(page, "1월 일정 20일 만들기").tap()
     has_state(page, "2027-01-15", "scheduled")

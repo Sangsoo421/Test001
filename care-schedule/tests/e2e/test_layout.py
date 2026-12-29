@@ -7,16 +7,16 @@ import pytest
 from playwright.sync_api import expect
 from sqlalchemy import text
 
-from tests.conftest import PASSWORD, PIN
-from tests.e2e.test_smoke import button, cell, pick, shot, tap_logo
+from tests.conftest import PIN
+from tests.e2e.test_smoke import SHOTS, button, cell, pick, shot, tap_logo
 
 LONG_MEMO = "병원 예약이 있어서 오후에는 30분 일찍 와 주세요. " * 5 + "https://example.com/" + "a" * 80
 
 SEED = f"""
-INSERT INTO weekly_payments (week_start, total_minutes, amount, paid_on) VALUES ('2027-01-04', 1825, 395417, '2027-01-09');
+INSERT INTO weekly_payments (week_start, total_minutes, amount, paid_on) VALUES ('2027-01-04', 1830, 396500, '2027-01-09');
 INSERT INTO work_days (work_date, status, am_start, am_end, pm_start, pm_end, base_minutes, hourly_wage, payment_id)
 SELECT d, CASE WHEN d < '2027-01-14' THEN 'completed' ELSE 'scheduled' END, '06:30', '09:30', '15:30',
-       CASE WHEN d IN ('2027-01-05', '2027-01-15') THEN time '18:55' ELSE '18:30' END, 360, 13000,
+       CASE WHEN d IN ('2027-01-05', '2027-01-15') THEN time '19:00' ELSE '18:30' END, 360, 13000,
        CASE WHEN d < '2027-01-10' THEN (SELECT id FROM weekly_payments) END
 FROM (SELECT g::date AS d FROM generate_series(date '2027-01-04', '2027-01-29', '1 day') g) x
 WHERE extract(isodow FROM d) < 6 AND d <> '2027-01-20';
@@ -61,19 +61,11 @@ def check(page, name):
 @pytest.mark.parametrize("width", [320, 360, 390, 412, 768])
 def test_E17_화면_폭(page, server, db, width):
     page.set_viewport_size({"width": width, "height": 800})
-    page.goto(server.url)
-    expect(page.locator("form")).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    shot(page, f"{width}_login")
     with db.begin() as conn:
         conn.exec_driver_sql(SEED)
-    page.get_by_label("비밀번호").fill(PASSWORD)
-    button(page, "들어가기").tap()
-    expect(page.locator(".st-key-card_memo")).to_contain_text("간식")
+    page.goto(server.url)
+    expect(page.locator(".st-key-card_next")).to_contain_text("1월 18일")
     assert page.evaluate("document.fonts.check('16px Pretendard')")
-    if width >= 360:  # 스크롤하지 않아도 오늘과 다음 근무가 보인다.
-        box = page.locator(".st-key-card_next").bounding_box()
-        assert box["y"] + box["height"] <= 800
     check(page, "home")
 
     page.get_by_role("tab", name="달력").tap()
@@ -121,9 +113,30 @@ def test_E18_홈_화면_추가(page, server):
         assert get(path)[0] == "image/png"
 
     page.goto(server.url)
-    page.get_by_label("비밀번호").fill(PASSWORD)
-    button(page, "들어가기").tap()
     expect(page.locator(".st-key-card_today")).to_be_visible()
     assert page.locator("head link[rel=manifest]").count() == 1
     assert page.locator("head link[rel=apple-touch-icon]").count() == 1
     assert page.locator("head meta[name=viewport]").count() == 1
+    assert page.locator("head meta[name=robots]").get_attribute("content") == "noindex, nofollow"
+
+    page.goto(server.url + "/session/login")  # 예전에 저장한 로그인 주소
+    expect(page).to_have_url(server.url + "/")
+
+
+@pytest.mark.parametrize("now", [
+    pytest.param("근무", id="근무"),
+    pytest.param("공휴일", marks=pytest.mark.now("2027-02-09T10:00:00"), id="공휴일"),
+])
+def test_E20_홈은_스크롤_없이_한_화면(page, server, db, now):
+    with db.begin() as conn:
+        conn.exec_driver_sql(SEED)
+    page.goto(server.url)
+    # 주소창을 뺀 실제 화면 크기: iPhone SE, 작은 Android, iPhone, 큰 Android, 홈 화면에서 연 iPhone
+    for width, height in ((375, 553), (360, 560), (360, 640), (390, 664), (412, 780), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(200)
+        expect(page.locator(".st-key-card_next")).to_contain_text("다음 근무")
+        main = page.locator("[data-testid=stMain]")
+        assert main.evaluate("e => e.scrollHeight - e.clientHeight") <= 0, f"{width}x{height}"
+        page.screenshot(path=SHOTS / f"home_{now}_{width}x{height}.png")
+    assert page.evaluate(PROBLEMS) == []

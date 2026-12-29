@@ -70,7 +70,7 @@ def _pin_dialog() -> None:
         st.error("숫자 6자리를 입력해 주세요.")
         return
     try:
-        result = auth.check_secret(auth.ADMIN, pin)
+        result = auth.check_pin(pin)
     except SQLAlchemyError:
         logging.getLogger("care").exception("PIN 확인 오류")
         st.error("확인하지 못했어요. 잠시 후 다시 시도해 주세요.")
