@@ -3,13 +3,14 @@
 | 단계 | 상태 |
 |---|---|
 | STEP 1. 개발 프롬프트 작성 | 완료 (2026-12-29) |
-| STEP 2. 기본 뼈대 구축 | 앱 구현 완료 (2026-12-29), Supabase 프로젝트 생성은 승인 대기 |
+| STEP 2. 기본 뼈대 구축 | 완료 (2026-12-29) |
 | STEP 3. UX/UI 개발 | 시작 전 – 사용자 요청 대기 |
 | STEP 4. 최종 검토 및 수정 | 시작 전 |
 
 ## 사용자 결정
 
 - 지급 취소 기능 추가, 데이터베이스는 Supabase, 나머지는 기본값 (`PROMPTS.md` 2장)
+- 달력은 일요일부터 시작. 정산은 월요일~일요일 유지
 - 기본 시급 13,000원 (일급 78,000원, 주 5일 390,000원). PRD와 테스트 기대값에 반영
 
 ## STEP 2 기록
@@ -23,9 +24,11 @@
 | 단위 (U1~U11), DB (D1~D19) | `python -m pytest tests/unit tests/db` | 40개 통과 |
 | 브라우저 전체 흐름, 로그인 없는 접근 차단 | `python -m pytest tests/e2e` | 2개 통과 |
 
+**Supabase**: 서울 리전에 `care-schedule` 프로젝트(ref `kwvlcogcfraisvabecxh`)를 만들고 `core/schema.sql`과 같은 테이블과 초기 설정을 적용
+
 **확인하지 못한 것**
 
-- 실제 Supabase 연결. 지금까지는 같은 PostgreSQL 계열의 로컬 DB로만 확인
+- 앱에서 Supabase로 직접 접속. DB 비밀번호가 필요해 STEP 4에서 확인
 - 실제 iPhone, Android 기기
 - `render.yaml` 작성 규칙 (STEP 4)
 

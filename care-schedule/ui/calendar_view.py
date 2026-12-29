@@ -47,8 +47,8 @@ def render() -> None:
 
     calendar_grid({
         "title": f"{month.year}년 {month.month}월",
-        "names": list(WEEKDAYS),
-        "cells": [None] * start.weekday() + [
+        "names": [WEEKDAYS[-1], *WEEKDAYS[:-1]],  # 일요일부터
+        "cells": [None] * (start.isoweekday() % 7) + [
             _cell(day, days.get(day), state_of(day), holidays.get(day), today, selected)
             for day in payroll.date_span(start, end)
         ],

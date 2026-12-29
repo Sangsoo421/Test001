@@ -66,6 +66,12 @@ def test_전체_흐름(page, server, db):
     expect(cell(page, "2027-01-05")).to_have_class(re.compile("scheduled"))
     no_side_scroll(page)
 
+    # 달력은 일요일부터 시작하고, 날짜가 자기 요일 아래에 있다.
+    names = page.locator("#names span")
+    assert names.all_inner_texts() == list("일월화수목금토")
+    for index, day in ((0, "2027-01-03"), (1, "2027-01-04"), (5, "2027-01-01"), (6, "2027-01-02")):
+        assert abs(names.nth(index).bounding_box()["x"] - cell(page, day).bounding_box()["x"]) < 1
+
     # 화요일은 25분 연장해서 완료
     pick(page, "2027-01-05", "1월 5일 (화)")
     end = page.get_by_role("group", name="오후 종료")
