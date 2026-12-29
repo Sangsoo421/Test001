@@ -68,6 +68,7 @@ class Totals:
     confirmed_days: int
     confirmed_minutes: int
     confirmed_pay: int
+    paid_pay: int
 
 
 def range_minutes(value: TimeRange | None) -> int:
@@ -113,7 +114,7 @@ def date_span(start: date, end: date) -> list[date]:
 
 
 def totals(days: Iterable[WorkDay]) -> Totals:
-    """예상 = 예정 + 완료, 확정 = 완료(지급 포함)."""
+    """예상 = 예정 + 완료, 확정 = 완료(지급 포함), 지급 = 정산까지 끝난 근무."""
     expected = [d for d in days if d.status in (SCHEDULED, COMPLETED)]
     confirmed = [d for d in expected if d.status == COMPLETED]
     return Totals(
@@ -123,6 +124,7 @@ def totals(days: Iterable[WorkDay]) -> Totals:
         confirmed_days=len(confirmed),
         confirmed_minutes=sum(d.minutes for d in confirmed),
         confirmed_pay=sum(d.pay for d in confirmed),
+        paid_pay=sum(d.pay for d in confirmed if d.payment_id is not None),
     )
 
 

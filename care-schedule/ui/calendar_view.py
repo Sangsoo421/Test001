@@ -89,13 +89,15 @@ def render() -> None:
                     service.settings_for(selected, versions))
 
     total = payroll.totals(days.values())
+    expected = ("예상 근무", f"{total.expected_days}일 · {hours_text(total.expected_minutes)}", False)
+    confirmed = ("확정 근무", f"{total.confirmed_days}일 · {hours_text(total.confirmed_minutes)}", False)
+    if admin.is_admin():
+        facts = [expected, ("예상 급여", won(total.expected_pay), True),
+                 confirmed, ("확정 급여", won(total.confirmed_pay), True)]
+    else:
+        facts = [expected, confirmed, ("지급된 급여", won(total.paid_pay), True)]
     with st.container(border=True, key="card_month"):
-        st.html(style.head(f"{month.month}월 합계") + style.facts([
-            ("예상 근무", f"{total.expected_days}일 · {hours_text(total.expected_minutes)}", False),
-            ("예상 급여", won(total.expected_pay), True),
-            ("확정 근무", f"{total.confirmed_days}일 · {hours_text(total.confirmed_minutes)}", False),
-            ("확정 급여", won(total.confirmed_pay), True),
-        ]))
+        st.html(style.head(f"{month.month}월 합계") + style.facts(facts))
 
     if admin.is_admin():
         admin.month_tools(month)

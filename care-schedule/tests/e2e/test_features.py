@@ -117,12 +117,22 @@ def test_E4_E5_E6_달력_표시(page, server, db):
     pick(page, "2027-01-05", "1월 5일 (화)")
     for value in ("06:30~09:30", "15:30~19:00", "6시간 30분", "연장 30분", "84,500원", "급여 지급 완료"):
         expect(card(page, "day")).to_contain_text(value)
+    names = card(page, "month").locator(".facts span")
+    expect(names).to_have_text(["예상 근무", "확정 근무", "지급된 급여"])
+    expect(card(page, "month")).to_contain_text("396,500원")  # 지급까지 끝난 주만
     pay = rows(db, "SELECT status, (extract(epoch FROM (am_end-am_start)+(pm_end-pm_start))/60)::int, hourly_wage"
                    " FROM work_days WHERE status <> 'off'")
     expected = sum((m * w + 30) // 60 for _, m, w in pay)
     confirmed = sum((m * w + 30) // 60 for s, m, w in pay if s == "completed")
-    expect(card(page, "month")).to_contain_text(f"{expected:,}원")
-    expect(card(page, "month")).to_contain_text(f"{confirmed:,}원")
+    for value in (expected, confirmed):
+        expect(card(page, "month")).not_to_contain_text(f"{value:,}원")
+    shot(page, "month_guest")
+    enter_admin(page)
+    expect(names).to_have_text(["예상 근무", "예상 급여", "확정 근무", "확정 급여"])
+    for value in (expected, confirmed):
+        expect(card(page, "month")).to_contain_text(f"{value:,}원")
+    button(page, "종료").tap()
+    expect(names).to_have_count(3)
 
     page.get_by_label("다음 달").tap()
     expect(page.locator("#title")).to_have_text("2027년 2월")
