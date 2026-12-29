@@ -100,21 +100,24 @@ def admin_bar() -> None:
 # ── 입력 도구 ───────────────────────────────────────────────────────────
 
 HALF_HOURS = [time(hour, minute) for hour in range(24) for minute in (0, 30)]
+TIME_LIMITS = {"오전": (time(6, 30), time(12, 0)), "오후": (time(12, 0), time(21, 0))}  # 고를 수 있는 범위
 
 
-def _time_select(label: str, value: time, key: str) -> time:
-    """30분 단위로 고른다. 이미 저장된 값이 30분 단위가 아니면 그 값도 목록에 넣어 유지한다."""
-    options = sorted({*HALF_HOURS, value})
+def _time_select(label: str, value: time, choices: list[time], key: str) -> time:
+    """이미 저장된 값이 목록에 없으면(범위 밖이거나 30분 단위가 아님) 그 값도 넣어 유지한다."""
+    options = sorted({*choices, value})
     return st.selectbox(label, options, options.index(value), format_func=lambda t: f"{t:%H:%M}",
                         filter_mode=None, key=key)
 
 
 def _time_range(label: str, value: TimeRange, key: str) -> TimeRange:
+    first, last = TIME_LIMITS[label]
+    choices = [t for t in HALF_HOURS if first <= t <= last]
     left, right = st.columns(2, wrap=False)
     with left:
-        start = _time_select(f"{label} 시작", value[0], f"{key}_start")
+        start = _time_select(f"{label} 시작", value[0], choices[:-1], f"{key}_start")
     with right:
-        end = _time_select(f"{label} 종료", value[1], f"{key}_end")
+        end = _time_select(f"{label} 종료", value[1], choices[1:], f"{key}_end")
     return start, end
 
 

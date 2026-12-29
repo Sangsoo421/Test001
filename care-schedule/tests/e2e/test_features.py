@@ -202,7 +202,7 @@ def test_E10_E11_일정_관리(page, server, db):
     button(page, "예정으로 되돌리기").tap()
     has_state(page, "2027-01-12", "scheduled")
 
-    set_time(page, "오전 종료", "06:00")  # 잘못된 시간
+    set_time(page, "오전 시작", "11:00")  # 잘못된 시간
     button(page, "수정 저장").tap()
     expect(page.get_by_text("종료 시간은 시작 시간보다 늦어야")).to_be_visible()
     assert rows(db, "SELECT am_end FROM work_days WHERE work_date='2027-01-12'") == [(time(9, 30),)]
@@ -427,3 +427,40 @@ def test_E24_홈에서_메모_쓰고_지우기(page, server, db):
     expect(page.get_by_role("button", name="메모 쓰기")).to_be_visible()
     assert rows(db, "SELECT count(*) FROM day_memos") == [(0,)]
     assert page.browser_errors == []
+
+
+def test_E25_시간_선택_범위(page, server, db):
+    seed(db)
+    with db.begin() as conn:  # 범위를 좁히기 전에 저장한 시간은 목록에 남아 값이 바뀌지 않는다.
+        conn.execute(text("UPDATE work_days SET pm_end = '21:30' WHERE work_date = '2027-01-22'"))
+    open_app(page, server)
+    calendar(page)
+    enter_admin(page)
+
+    def choices(label, root=page):
+        idle(page)
+        box = root.get_by_role("combobox", name=label)
+        box.tap()
+        options = page.get_by_role("option")
+        expect(options.first).to_be_visible()
+        seen, last = [], None
+        while last != seen[-1:]:  # 긴 목록은 보이는 만큼만 그려지므로 끝까지 내려가며 모은다.
+            last = seen[-1:]
+            seen += [t for t in options.all_inner_texts() if t not in seen]
+            options.last.scroll_into_view_if_needed()
+            page.wait_for_timeout(150)
+        page.get_by_role("option", selected=True).tap()
+        return seen[0], seen[-1], len(seen)
+
+    expected = {"오전 시작": ("06:30", "11:30", 11), "오전 종료": ("07:00", "12:00", 11),
+                "오후 시작": ("12:00", "20:30", 18), "오후 종료": ("12:30", "21:00", 18)}
+    pick(page, "2027-01-21", "1월 21일 (목)")
+    for label, result in expected.items():
+        assert choices(label) == result, label
+    pick(page, "2027-01-22", "1월 22일 (금)")
+    assert choices("오후 종료") == ("12:30", "21:30", 19)
+
+    button(page, "기본 설정").tap()
+    dialog = page.get_by_role("dialog")
+    for label, result in expected.items():
+        assert choices(label, dialog) == result, label
