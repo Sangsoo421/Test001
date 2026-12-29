@@ -774,6 +774,13 @@ def test_E33_지급_예정_급여가_쌓임(page, server, db):
     expect(names.nth(2)).to_have_text("지급 예정 급여 (1/29 금)")
     expect(values.nth(2)).to_have_text("0원")
     expect(values.nth(3)).to_have_text("793,000원")
+    enter_admin(page)
+    page.wait_for_timeout(500)
+    cell(page, "2027-01-29").tap()  # 금요일이 휴무가 되면 목요일이 지급일이다.
+    cell(page, "2027-01-29").tap()
+    has_state(page, "2027-01-29", "off")
+    button(page, "종료").tap()
+    expect(names.nth(2)).to_have_text("지급 예정 급여 (1/28 목)")
 
     page.get_by_label("다음 달").tap()  # 다른 달에는 나오지 않는다.
     expect(names).to_have_text(["예상 근무", "확정 근무", "지급된 급여"])

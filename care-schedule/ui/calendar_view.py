@@ -98,8 +98,8 @@ def render() -> None:
         facts = [expected, confirmed]
         upcoming = service.next_payment()
         if upcoming and month == today.replace(day=1):
-            friday, pay = upcoming
-            facts.append((f"지급 예정 급여 ({friday.month}/{friday.day}\u00a0금)", won(pay), True))
+            on, pay = upcoming
+            facts.append((f"지급 예정 급여 ({on.month}/{on.day}\u00a0{WEEKDAYS[on.weekday()]})", won(pay), True))
         facts.append(("지급된 급여", won(total.paid_pay), True))
     with st.container(border=True, key="card_month"):
         st.html(style.head(f"{month.month}월 합계") + style.facts(facts))

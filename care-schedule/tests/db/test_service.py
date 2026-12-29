@@ -500,23 +500,38 @@ def test_지급_예정_급여():
     assert service.next_payment() is None
 
     friday = d("2027-01-08")
-    service.save_day(d("2027-01-04"), AM, PM, is_admin=True)
+    for value in ("2027-01-04", "2027-01-08"):
+        service.save_day(d(value), AM, PM, is_admin=True)
     assert service.next_payment() == (friday, 0)  # 예정은 날짜만 정하고 금액에는 들어가지 않는다.
     complete("2027-01-04")
     assert service.next_payment() == (friday, 78000)
     complete("2027-01-10")  # 일요일까지 같은 주다.
     assert service.next_payment() == (friday, 156000)
+    complete("2027-01-08")
     complete("2026-12-31")  # 더 이른 주가 남아 있으면 그 주가 먼저다.
-    assert service.next_payment() == (d("2027-01-01"), 78000)
+    assert service.next_payment() == (d("2026-12-31"), 78000)
     service.settle_week(d("2026-12-28"), TODAY, is_admin=True)
-    assert service.next_payment() == (friday, 156000)
+    assert service.next_payment() == (friday, 234000)
 
-    service.save_day(d("2027-01-19"), AM, PM, is_admin=True)
-    assert service.next_payment() == (friday, 156000)  # 날짜가 지나도 지급 완료 전에는 바뀌지 않는다.
+    service.save_day(d("2027-01-22"), AM, PM, is_admin=True)
+    assert service.next_payment() == (friday, 234000)  # 날짜가 지나도 지급 완료 전에는 바뀌지 않는다.
     payment = service.settle_week(d("2027-01-04"), TODAY, is_admin=True)
     assert service.next_payment() == (d("2027-01-22"), 0)  # 근무가 없는 1/11 주는 건너뛴다.
     service.cancel_payment(payment.id, is_admin=True)
-    assert service.next_payment() == (friday, 156000)
+    assert service.next_payment() == (friday, 234000)
+
+
+def test_금요일에_쉬면_마지막_근무일이_지급일():
+    for n in range(18, 23):  # 월~금
+        service.save_day(d(f"2027-01-{n}"), AM, PM, is_admin=True)
+    for off, expected in ((22, "2027-01-21"), (21, "2027-01-20")):
+        service.set_day_off(d(f"2027-01-{off}"), is_admin=True)
+        assert service.next_payment() == (d(expected), 0)
+    service.save_day(d("2027-01-23"), AM, PM, is_admin=True)  # 토요일 근무는 지급일을 미루지 않는다.
+    assert service.next_payment() == (d("2027-01-20"), 0)
+    service.restore_day(d("2027-01-22"), is_admin=True)
+    assert service.next_payment() == (d("2027-01-22"), 0)
+    assert payroll.payday([d("2027-01-23"), d("2027-01-24")]) == d("2027-01-24")  # 주말에만 일한 주
 
 
 def test_기기_표식(monkeypatch):

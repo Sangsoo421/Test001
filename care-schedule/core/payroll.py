@@ -96,9 +96,9 @@ def week_start(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def payday(day: date) -> date:
-    """그 주(월~일)의 급여를 주는 금요일."""
-    return week_start(day) + timedelta(days=4)
+def payday(work_dates: list[date]) -> date:
+    """한 주의 근무일로 정한 지급일. 금요일이고, 금요일에 근무가 없으면 그 전 마지막 근무일이다."""
+    return max([d for d in work_dates if d.isoweekday() <= 5] or work_dates)  # 주말에만 일했으면 그날
 
 
 def week_end(day: date) -> date:
