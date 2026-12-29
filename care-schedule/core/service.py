@@ -178,6 +178,17 @@ def last_open_month(today: date) -> date:
     return last
 
 
+def next_payment() -> tuple[date, int] | None:
+    """다음 지급 예정일(금요일)과 그 주에 지금까지 완료한 급여.
+
+    아직 지급하지 않은 첫 근무 주가 기준이라, 지급 완료 처리를 해야 다음으로 넘어가고 근무가 없는 주는 건너뛴다."""
+    unpaid = [d for d in _read().days.values() if d.status != OFF and d.payment_id is None]  # 날짜 순서
+    if not unpaid:
+        return None
+    friday = payroll.payday(unpaid[0].work_date)
+    return friday, sum(d.pay for d in unpaid if d.status == COMPLETED and payroll.payday(d.work_date) == friday)
+
+
 def get_memos(start: date, end: date) -> dict[date, str]:
     return _between(_read().memos, start, end)
 

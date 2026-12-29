@@ -118,7 +118,7 @@ def test_E4_E5_E6_달력_표시(page, server, db):
     for value in ("06:30~09:30", "15:30~19:00", "6시간 30분", "연장 30분", "84,500원", "급여 지급 완료"):
         expect(card(page, "day")).to_contain_text(value)
     names = card(page, "month").locator(".facts span")
-    expect(names).to_have_text(["예상 근무", "확정 근무", "지급된 급여"])
+    expect(names).to_have_text(["예상 근무", "확정 근무", "지급 예정 급여 (1/15 금)", "지급된 급여"])
     expect(card(page, "month")).to_contain_text("396,500원")  # 지급까지 끝난 주만
     pay = rows(db, "SELECT status, (extract(epoch FROM (am_end-am_start)+(pm_end-pm_start))/60)::int, hourly_wage"
                    " FROM work_days WHERE status <> 'off'")
@@ -132,7 +132,7 @@ def test_E4_E5_E6_달력_표시(page, server, db):
     for value in (expected, confirmed):
         expect(card(page, "month")).to_contain_text(f"{value:,}원")
     button(page, "종료").tap()
-    expect(names).to_have_count(3)
+    expect(names).to_have_count(4)
 
     page.get_by_label("다음 달").tap()
     expect(page.locator("#title")).to_have_text("2027년 2월")
@@ -737,4 +737,44 @@ def test_E32_일반모드에서_볼_수_있는_달(page, server, db, last):
     button(page, "종료").tap()
     expect(title).to_have_text("2027년 1월")  # 볼 수 없는 달에서 종료하면 이번 달로 온다.
     expect(before).to_be_enabled()
+    assert page.browser_errors == []
+
+
+def test_E33_지급_예정_급여가_쌓임(page, server, db):
+    seed(db)
+    open_app(page, server)
+    calendar(page)
+    values, names = (card(page, "month").locator(f".facts {tag}") for tag in ("b", "span"))
+    expect(values.nth(2)).to_have_text("234,000원")  # 월·화·수 완료
+    expect(values.nth(3)).to_have_text("396,500원")
+    row, value = names.nth(2).bounding_box(), values.nth(2).bounding_box()
+    assert row["height"] < 30 and row["x"] + row["width"] <= value["x"]  # 한 줄에 들어간다.
+    card(page, "month").scroll_into_view_if_needed()
+    shot(page, "month_box")
+
+    enter_admin(page)
+    pick(page, "2027-01-14", "1월 14일 (목)")
+    button(page, "근무 완료").tap()
+    has_state(page, "2027-01-14", "completed")
+    button(page, "종료").tap()
+    expect(values.nth(2)).to_have_text("312,000원")  # 하루치가 더해진다.
+
+    # 지급 완료 처리를 하면 다음 지급일로 넘어간다. 1/18 주는 근무가 없어서 건너뛴다.
+    with db.begin() as conn:
+        conn.execute(text("UPDATE work_days SET status = 'off', am_start = NULL, am_end = NULL, pm_start = NULL,"
+                          " pm_end = NULL WHERE work_date BETWEEN '2027-01-18' AND '2027-01-24'"))
+    page.reload()
+    calendar(page)
+    enter_admin(page)
+    page.locator(".st-key-week_2027-01-11").get_by_role("button", name="정산하기").tap()
+    button(page, "네, 완료 처리할게요").tap()
+    page.get_by_role("dialog").get_by_role("button", name="지급 완료 처리").tap()
+    has_state(page, "2027-01-15", "paid")
+    button(page, "종료").tap()
+    expect(names.nth(2)).to_have_text("지급 예정 급여 (1/29 금)")
+    expect(values.nth(2)).to_have_text("0원")
+    expect(values.nth(3)).to_have_text("793,000원")
+
+    page.get_by_label("다음 달").tap()  # 다른 달에는 나오지 않는다.
+    expect(names).to_have_text(["예상 근무", "확정 근무", "지급된 급여"])
     assert page.browser_errors == []

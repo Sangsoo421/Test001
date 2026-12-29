@@ -96,6 +96,11 @@ def week_start(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
+def payday(day: date) -> date:
+    """그 주(월~일)의 급여를 주는 금요일."""
+    return week_start(day) + timedelta(days=4)
+
+
 def week_end(day: date) -> date:
     return week_start(day) + timedelta(days=6)
 

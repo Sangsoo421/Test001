@@ -491,3 +491,29 @@ def test_첫_근무_전에는_첫_근무_달까지_보임():
     for today in ("2027-02-25", "2027-02-28", "2027-03-01", "2027-03-29"):  # 2월의 끝에서 두 번째 근무일부터 4월
         assert service.last_open_month(d(today)) == d("2027-04-01"), today
     assert service.last_open_month(d("2027-03-30")) == d("2027-05-01")
+
+
+def test_지급_예정_급여():
+    assert service.next_payment() is None
+    service.save_day(d("2027-01-13"), AM, PM, is_admin=True)
+    service.set_day_off(d("2027-01-13"), is_admin=True)  # 휴무만 있는 주는 지급할 것이 없다.
+    assert service.next_payment() is None
+
+    friday = d("2027-01-08")
+    service.save_day(d("2027-01-04"), AM, PM, is_admin=True)
+    assert service.next_payment() == (friday, 0)  # 예정은 날짜만 정하고 금액에는 들어가지 않는다.
+    complete("2027-01-04")
+    assert service.next_payment() == (friday, 78000)
+    complete("2027-01-10")  # 일요일까지 같은 주다.
+    assert service.next_payment() == (friday, 156000)
+    complete("2026-12-31")  # 더 이른 주가 남아 있으면 그 주가 먼저다.
+    assert service.next_payment() == (d("2027-01-01"), 78000)
+    service.settle_week(d("2026-12-28"), TODAY, is_admin=True)
+    assert service.next_payment() == (friday, 156000)
+
+    service.save_day(d("2027-01-19"), AM, PM, is_admin=True)
+    assert service.next_payment() == (friday, 156000)  # 날짜가 지나도 지급 완료 전에는 바뀌지 않는다.
+    payment = service.settle_week(d("2027-01-04"), TODAY, is_admin=True)
+    assert service.next_payment() == (d("2027-01-22"), 0)  # 근무가 없는 1/11 주는 건너뛴다.
+    service.cancel_payment(payment.id, is_admin=True)
+    assert service.next_payment() == (friday, 156000)
