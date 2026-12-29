@@ -78,7 +78,22 @@ hr {{ margin: 4px 0 !important; }}
 [data-testid="stPills"] button, [data-testid="stButtonGroup"] button {{ min-height: 44px; min-width: 40px; }}
 .st-key-memo_open button {{ background: #FFF6DB; border-color: #F0DFA8; color: #7A5B00; }}
 /* 기다리는 동안 창이 흐려지면 "확인하는 중" 표시가 잘 안 보인다. */
-[role="dialog"] [data-stale="true"] {{ opacity: 1 !important; }}
+[role="dialog"] [data-stale="true"], [data-stale="true"]:has([aria-busy="true"]) {{ opacity: 1 !important; }}
+/* 누른 버튼의 대기 표시. ui/busy.js가 aria-busy를 붙인다. */
+button[aria-busy="true"] {{ position: relative; cursor: wait; }}
+button[aria-busy="true"] > * {{ visibility: hidden; }}
+button[aria-busy="true"]::before {{
+  content: ""; position: absolute; top: calc(50% - 9px); left: calc(50% - 53px); width: 18px; height: 18px;
+  box-sizing: border-box; border: 3px solid currentColor; border-top-color: transparent; border-radius: 50%;
+  animation: busy-spin .8s linear infinite;
+}}
+button[aria-busy="true"]::after {{
+  content: "잠시만요…"; position: absolute; inset: 0; padding-left: 28px; font-size: 16px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}}
+.st-key-admin_bar button[aria-busy="true"]::before {{ left: calc(50% - 9px); }}
+.st-key-admin_bar button[aria-busy="true"]::after {{ content: none; }}
+@keyframes busy-spin {{ to {{ transform: rotate(360deg); }} }}
 /* 되돌리기 어려운 동작 */
 [class*="st-key-edit_"][class*="_cancel"] button, [class*="st-key-unpay_"] button {{
   color: {HOLIDAY}; border-color: #F3C6C6; background: #FFF7F7;

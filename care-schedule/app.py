@@ -5,6 +5,7 @@
 
 import re
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import streamlit as st
 from starlette.concurrency import run_in_threadpool
@@ -25,6 +26,7 @@ HEAD_TAGS = """<link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#FFFFFF">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="돌봄">"""
+BUSY_SCRIPT = (Path(__file__).parent / "ui" / "busy.js").read_text(encoding="utf-8")
 MANIFEST = {
     "name": APP_NAME, "short_name": "돌봄", "lang": "ko", "start_url": "/", "scope": "/",
     "display": "standalone", "background_color": "#FFFFFF", "theme_color": "#FFFFFF",
@@ -45,11 +47,11 @@ async def old_login(_request: Request) -> Response:
 
 
 def customize_html(html: bytes) -> bytes:
-    """Streamlit 첫 화면에 앱 이름, 아이콘, 홈 화면 추가 정보를 넣는다."""
+    """Streamlit 첫 화면에 앱 이름, 아이콘, 홈 화면 추가 정보, 버튼 대기 표시를 넣는다."""
     page = html.decode("utf-8")
     page = re.sub(r"<title>.*?</title>", f"<title>{APP_NAME}</title>", page, count=1)
     page = re.sub(r'<meta\s+name="viewport"[^>]*>', "", page, count=1)
-    tags = f'<meta name="viewport" content="{VIEWPORT}">\n{HEAD_TAGS}\n</head>'
+    tags = f'<meta name="viewport" content="{VIEWPORT}">\n{HEAD_TAGS}\n<script>{BUSY_SCRIPT}</script>\n</head>'
     return page.replace("</head>", tags, 1).encode("utf-8")
 
 

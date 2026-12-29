@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import expect
 from sqlalchemy import text
 
+from core.db import WRITE_LOCK_KEY
 from tests.conftest import PIN
 from tests.e2e.test_layout import SEED
 from tests.e2e.test_smoke import button, cell, pick, shot, tap_logo
@@ -492,4 +493,44 @@ def test_E26_PIN_확인하는_중_표시(page, server, db):
     expect(button(page, "종료")).to_be_visible()
     expect(dialog).to_have_count(0)
     assert rows(db, "SELECT fail_count FROM auth_attempts WHERE scope = 'admin'") == [(0,)]
+    assert page.browser_errors == []
+
+
+def test_E27_모든_버튼의_대기_표시(page, server, db):
+    open_app(page, server)
+    enter_admin(page)
+    busy = page.locator("button[aria-busy=true]")
+
+    def press_slowly(target, name=None):
+        with db.begin() as conn:  # 저장 잠금을 잡고 있는 동안 서버의 저장이 끝나지 않는다.
+            conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": WRITE_LOCK_KEY})
+            target.tap()
+            expect(busy).to_have_count(1, timeout=500)
+            page.wait_for_timeout(1500)
+            expect(busy).to_have_count(1)
+            if name:
+                shot(page, name)
+            target.dispatch_event("click")  # 다시 눌러도 한 번만 처리된다.
+        expect(busy).to_have_count(0)
+
+    page.get_by_role("button", name="메모 쓰기").tap()
+    page.get_by_role("dialog").get_by_role("textbox").fill("간식 챙겨 주세요")
+    press_slowly(page.get_by_role("dialog").locator("[data-testid=stFormSubmitButton] button"), "busy_memo")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    assert rows(db, "SELECT memo FROM day_memos") == [("간식 챙겨 주세요",)]
+
+    calendar(page)
+    press_slowly(page.locator("[class*=st-key-edit_][class*=_complete] button"), "busy_complete")
+    has_state(page, "2027-01-15", "completed")
+    expect(button(page, "예정으로 되돌리기")).to_be_visible()  # 글자가 원래대로 보인다.
+
+    # 저장하지 못해도 표시가 남지 않는다.
+    idle(page)
+    set_time(page, "오전 시작", "11:00")
+    button(page, "수정 저장").tap()
+    expect(page.get_by_text("종료 시간은 시작 시간보다 늦어야")).to_be_visible()
+    expect(busy).to_have_count(0)
+    expect(button(page, "수정 저장")).to_be_visible()
+    button(page, "종료").tap()
+    expect(page.locator(".st-key-admin_bar")).to_have_count(0)
     assert page.browser_errors == []
