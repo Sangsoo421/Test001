@@ -67,6 +67,13 @@ def test_E1_E2_홈(page, server, db):
     for value in ("1월 15일 (금)", "6시간 30분", "06:30~09:30", "15:30~19:00"):
         expect(card(page, "today")).to_contain_text(value)
     expect(card(page, "next")).to_contain_text("1월 18일 (월)")
+    expect(card(page, "today").locator(".note")).to_contain_text("병원 예약이 있어서")  # 오늘 메모만 보인다.
+    expect(page.get_by_text("간식 챙겨 주세요")).to_have_count(0)
+    with db.begin() as conn:
+        conn.execute(text("DELETE FROM day_memos WHERE work_date = '2027-01-15'"))
+    page.reload()
+    expect(card(page, "next")).to_be_visible()
+    expect(page.locator(".note")).to_have_count(0)
     for name in ("week", "last_week", "memo"):
         expect(card(page, name)).to_have_count(0)
 
@@ -98,6 +105,8 @@ def test_E4_E5_E6_달력_표시(page, server, db):
     assert page.locator(".legend span").all_inner_texts() == ["근무 예정", "근무 완료", "급여 지급 완료"]
     for day, value in (("2027-01-04", "6"), ("2027-01-05", "6.5")):
         expect(cell(page, day).locator(".hours")).to_have_text(value)
+        assert cell(page, day).locator(".hours").evaluate(
+            "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]") == ["rgb(29, 78, 216)", "rgb(255, 255, 255)"]
     expect(cell(page, "2027-01-20").locator(".hours")).to_have_count(0)
     expect(cell(page, "2027-01-20")).to_contain_text("휴무")
 
@@ -271,6 +280,7 @@ def test_E14_E16_메모와_공유(page, server, db):
     other = page.context.browser.new_context(viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True)
     guest = other.new_page()
     open_app(guest, server)
+    expect(card(guest, "today").locator(".note p")).to_have_text(memo)  # 입력한 글자 그대로
     calendar(guest)
     expect(card(guest, "day").get_by_test_id("stText")).to_have_text(memo)
     expect(button(guest, "종료")).to_have_count(0)  # 관리자모드는 공유되지 않는다.

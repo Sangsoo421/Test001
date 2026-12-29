@@ -127,12 +127,15 @@ def test_E18_홈_화면_추가(page, server):
 
 
 @pytest.mark.parametrize("now", [
+    pytest.param("메모", id="메모"),
     pytest.param("근무", id="근무"),
     pytest.param("공휴일", marks=pytest.mark.now("2027-02-09T10:00:00"), id="공휴일"),
 ])
 def test_E20_홈은_스크롤_없이_한_화면(page, server, db, now):
     with db.begin() as conn:
         conn.exec_driver_sql(SEED)
+        if now != "메모":
+            conn.execute(text("DELETE FROM day_memos"))
     page.goto(server.url)
     # 주소창을 뺀 실제 화면 크기: iPhone SE, 작은 Android, iPhone, 큰 Android, 홈 화면에서 연 iPhone
     for width, height in ((375, 553), (360, 560), (360, 640), (390, 664), (412, 780), (390, 844)):

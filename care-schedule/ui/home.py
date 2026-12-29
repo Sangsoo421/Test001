@@ -14,11 +14,11 @@ from ui.text import day_text
 
 def render() -> None:
     today = today_kst()
-    _today_card(today, service.get_days(today, today).get(today))
+    _today_card(today, service.get_days(today, today).get(today), service.get_memos(today, today).get(today, ""))
     _next_card(service.get_next_work_day(today))
 
 
-def _today_card(today: date, record: WorkDay | None) -> None:
+def _today_card(today: date, record: WorkDay | None, memo: str) -> None:
     holiday = holidays_between(today, today).get(today)
     settings = service.settings_for(today, service.get_settings())
     state = payroll.day_state(today, record, settings, holiday is not None)
@@ -31,6 +31,8 @@ def _today_card(today: date, record: WorkDay | None) -> None:
         html += style.sub("등록된 일정이 없어요.")
     else:
         html += style.hours(record)
+    if memo:
+        html += style.note("오늘 메모", memo)
     with st.container(key="card_today"):
         st.html(html)
 

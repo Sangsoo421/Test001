@@ -12,6 +12,7 @@ TEXT = "#1F2933"
 MUTED = "#5B6470"
 LINE = "#E4E9F0"
 HOLIDAY = "#C81E1E"
+HOURS = "#1D4ED8"  # 달력 칸의 근무시간 동그라미
 PRIMARY = "#2F62D9"  # .streamlit/config.toml의 primaryColor와 같은 값
 
 # 상태: (글자, 배경). 모두 대비 4.5:1 이상.
@@ -110,6 +111,23 @@ hr {{ margin: 4px 0 !important; }}
 .st-key-card_today .slots span, .st-key-card_next .slots span {{ font-size: clamp(14px, 2.2vh, 17px); }}
 .st-key-card_today .slots b, .st-key-card_next .slots b {{ font-size: clamp(16px, 5.4vw, 23px); }}
 
+/* 오늘 메모: 있을 때만 빈칸에 나온다. 길면 줄이고 전체는 달력에서 본다. */
+.note {{ background: #FFF6DB; border-radius: 12px; padding: 10px 14px; margin-top: clamp(6px, 1.4vh, 14px); }}
+.note span {{ font-size: 13px; font-weight: 700; color: #7A5B00; }}
+.note p {{ margin: 0; font-size: clamp(16px, 2.2vh, 18px); line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere;
+           display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }}
+.stApp:has(.note) .st-key-card_next {{ min-height: calc(var(--free) * .34); }}
+@media (max-height: 800px) {{
+  .stApp:has(.note) .st-key-card_next .hero {{ display: flex; justify-content: space-between; align-items: center; }}
+  .note p {{ -webkit-line-clamp: 2; }}
+}}
+@media (max-height: 700px) {{
+  .stApp:has(.note) .st-key-main_tab {{ margin-top: -16px; }}
+  .note {{ display: flex; gap: 10px; align-items: baseline; padding: 6px 12px; }}
+  .note span {{ white-space: nowrap; }}
+  .note p {{ font-size: 16px; -webkit-line-clamp: 1; }}
+}}
+
 /* 관리자 표시줄: 아래에 항상 보인다 */
 .st-key-admin_bar {{
   position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%);
@@ -180,3 +198,7 @@ def facts(items: Iterable[tuple[str, str, bool]]) -> str:
     rows = "".join(f'<div class="{"strong" if strong else ""}"><span>{escape(k)}</span><b>{escape(v)}</b></div>'
                    for k, v, strong in items)
     return f'<div class="facts">{rows}</div>'
+
+
+def note(label: str, value: str) -> str:
+    return f'<div class="note"><span>{escape(label)}</span><p>{escape(value)}</p></div>'
